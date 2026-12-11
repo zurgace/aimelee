@@ -13,11 +13,15 @@ Open P+ items. The details are in [PPLUS.md](PPLUS.md), sections 3 (slippi-ai pl
 
 ## Align live play and the training data
 
-- [ ] **Randall:** live play computes it on Yoshi's Story; the dataset sends 0.
-- [ ] **Shield, jumps used, intangibility:** live play reads them; the dataset derives them from the
-      status sequence. Check `derive()` against the live values on the same frames.
-- [ ] **The trained models in play:** `pplus_agent.py --model` takes either, but the launcher
-      offers neither yet.
+Done 2026-12-11 (PPLUS.md "5. After the merge"): Randall, `derive()` checked against a live match,
+the trained models in play. What is left of it:
+
+- [ ] **Fox's up-B and the like:** live play reads all jumps used from the special's first frame;
+      `derive()` only from Fall_Special (27 frames in the traced match).
+- [ ] **Hits on the shield** cost more than the drain live; the replays don't have the hit, so
+      the derived shield runs high after one (0.64 off on average in the traced match).
+- [ ] **Not traced yet:** the shield after a break, the other ledge options and getups, and
+      multi-jumpers.
 
 ## Put off
 

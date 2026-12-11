@@ -633,3 +633,40 @@ slippi-env/bin/python pplus_train.py --falco    # then Gomi's Falco for P+: gomi
   `jumps_used`, `shield` and `hit_status` beside `derive()` on the same frames would settle them.
 - The full runs' held-out error, and whether the P+ Falco plays like the owner.
 - Windows: training works there as `gomi_train` does; live P+ state doesn't yet (MemoryWatcher).
+
+### 5. After the merge
+
+Done 2026-12-11, on main, so live play and the training data agree.
+
+- **Randall:** `pplus_dataset.to_arrow` places it from the frame on Yoshi's Story (frames numbered
+  from Melee's -123, as `pplus_agent` does), the rule live play gets from
+  `slippi_db.parse_libmelee`. Whether P+'s own cloud keeps Melee's cycle is not checked.
+- **`derive()` against live values:** a live smoke match (the AI's Fox against an idle Falco on
+  Battlefield, `pplus_agent.py --smoke --trace`), 5,757 frames a fighter, with `derive()` run on
+  the same status sequence.
+
+  | Value | Before | After |
+  |---|---|---|
+  | Jumps used, frames that agree | 89.3% (idle), 98.0% (AI) | 100%, 99.5% |
+  | Intangible, frames that agree | 94.5%, 99.6% | 100%, 100% |
+  | Shield, mean (max) off on the AI | 1.19 (7.0) | 0.64 (4.2) |
+
+  The fixes:
+  - The shield drains 0.28 a frame while guarding, not 0.27. Melee's regeneration (+0.07 a
+    frame) is P+'s too.
+  - Jumps used reads 0 on the ledge (situation 1) and while dead (5).
+  - The intangible frames:
+    - dead, rebirth and standby (live hit status 3);
+    - Down_Stand (0x51) and Cliff_Attack (0x76) frames 1-22, measured on one motion each.
+
+  What's left: Fox's up-B (0x114) uses up his jumps live from its first frame, but `derive()` only
+  from Fall_Special. Hits on the shield aren't in the replays.
+- **The trained models in play:** `play.py --game pplus` uses, in order:
+  1. `--slippi-model`;
+  2. with `--gomi`, `gomi/falco-pplus/model` playing Falco;
+  3. `gomi/pplus/model`;
+  4. medium-v2.
+
+  The launcher's Gomi checkbox now works for Project+ and fixes the fighter to Falco. The
+  launcher's window tests need `xvfb-run`, which this machine lacks, so they were skipped here.
+
