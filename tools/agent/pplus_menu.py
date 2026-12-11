@@ -16,7 +16,7 @@ SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 MAIN_MENU, TITLE = "muMenuMa", "scTitle"  # scene names (muMenuMain)
 
 # CSS ids (MuSelchkind) and stage kinds used by the checks.
-FOX, FALCO = 0x07, 0x13
+FOX, MARTH, FALCO = 0x07, 0x11, 0x13
 BATTLEFIELD, FINAL_DESTINATION = 0x01, 0x02
 
 

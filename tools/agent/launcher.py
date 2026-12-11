@@ -59,7 +59,10 @@ BRAINS = [
     ("slippi", "Newer Phillip only (slippi-ai)"),
     ("classic", "2017 agents only"),
 ]
-DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False, "box": False}
+GAMES = [("melee", "Melee"), ("pplus", "Project+ (in Brawl Online's Dolphin; Linux)")]
+PPLUS_CHARACTERS = [("random", "Random"), ("falco", "Falco"), ("fox", "Fox"), ("marth", "Marth")]
+DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False, "box": False,
+            "game": "melee", "pplus_character": "random"}
 
 
 # ---------------------------------------------------------------- pure parts
@@ -70,8 +73,9 @@ def load_options(settings, environ=os.environ):
     shell's variables, so it is remembered from then on)."""
     opts = dict(DEFAULTS)
     opts.update({k: v for k, v in settings.get("launcher", {}).items() if k in DEFAULTS})
-    if opts["brain"] not in {b for b, _ in BRAINS}:
-        opts["brain"] = DEFAULTS["brain"]
+    for key, choices in (("brain", BRAINS), ("game", GAMES), ("pplus_character", PPLUS_CHARACTERS)):
+        if opts[key] not in {value for value, _ in choices}:
+            opts[key] = DEFAULTS[key]
     disc = settings.get("disc") or environ.get("MELEE_DISC")
     opts["disc"] = disc if disc and Path(disc).is_file() else None
     replays = settings.get("gomi_replays")
@@ -90,6 +94,8 @@ def store_options(settings, opts):
 
 def play_args(opts):
     """play.py's command-line arguments for the launcher's choices."""
+    if opts.get("game") == "pplus":  # its own disc and Dolphin come from Brawl Online's launcher
+        return ["--game", "pplus", "--character", opts["pplus_character"]]
     args = ["--brain", opts["brain"],
             "--p2-pick", "on" if opts["p2_pick"] else "off",
             "--random-stages", "legal" if opts["legal_stages"] else "all"]
@@ -124,6 +130,22 @@ def status_for(line, brain="auto"):
     for prefix, slot, text in rules:
         if line.startswith(prefix):
             return slot, text
+    m = re.match(r"pplus: model (\S+) ready .*; the AI plays (\w+) on P(\d)", line)
+    if m:
+        return "model", f"The newer Phillip ({m.group(1)}) plays {m.group(2)} on P{m.group(3)}"
+    if line.startswith("pplus: run folder"):
+        return "game", "Project+ is starting in Brawl Online's Dolphin. Close its window to stop."
+    if line.startswith("pplus: AI ready"):
+        return "ai", "AI ready: pick your character on P1 and a stage, then play"
+    m = re.match(r"pplus: (\w[\w .]*): slippi-ai plays (P\d) vs (.+)$", line)
+    if m:
+        return "match", f"This match: the newer Phillip plays {m.group(1)} ({m.group(2)}) vs {m.group(3)}"
+    m = re.match(r"pplus: match over: (.+?); ", line)
+    if m:
+        return "result", "Last match: " + m.group(1)
+    m = re.match(r"pplus: (no AI plays .+|P\+ stage .+)$", line)
+    if m:
+        return "match", m.group(1)
     if line.startswith("tmce: applying the TM-CE patch"):
         return "setup", "Applying TM-CE's patch to your disc (first time only)..."
     if line.startswith("tmce: TM-CE in "):
@@ -562,16 +584,31 @@ class Launcher:
         # Options
         self.options = ttk.Frame(body)
         self.options.pack(fill="x")
-        ai = ttk.LabelFrame(self.options, text="AI", padding=8)
-        ai.pack(fill="x")
+        which = ttk.LabelFrame(self.options, text="Play", padding=8)
+        which.pack(fill="x")
+        self.game = tk.StringVar(value=self.opts["game"])
+        for value, text in GAMES:
+            ttk.Radiobutton(which, text=text, value=value, variable=self.game,
+                            command=self.game_changed).pack(anchor="w")
+        pick = ttk.Frame(which)
+        pick.pack(fill="x", pady=(4, 0))
+        ttk.Label(pick, text="In Project+, the newer Phillip plays:").pack(side="left")
+        self.pplus_character = tk.StringVar(value=dict(PPLUS_CHARACTERS)[self.opts["pplus_character"]])
+        self.pplus_box = ttk.Combobox(pick, state="readonly", width=10, textvariable=self.pplus_character,
+                                      values=[text for _, text in PPLUS_CHARACTERS])
+        self.pplus_box.pack(side="left", padx=6)
+        ai = self.ai_frame = ttk.LabelFrame(self.options, text="AI", padding=8)
+        ai.pack(fill="x", pady=(8, 0))
         self.brain = tk.StringVar(value=self.opts["brain"])
         self.brain_buttons = [ttk.Radiobutton(ai, text=text, value=value, variable=self.brain)
                               for value, text in BRAINS]
         for button in self.brain_buttons:
             button.pack(anchor="w")
         self.gomi = tk.BooleanVar(value=self.opts["gomi"])
-        ttk.Checkbutton(ai, text="Gomihyu takes over P2, as Mario, Fox or Falco (needs Ollama with gemma4:e4b)",
-                        variable=self.gomi, command=self.gomi_changed).pack(anchor="w", pady=(6, 0))
+        self.gomi_button = ttk.Checkbutton(
+            ai, text="Gomihyu takes over P2, as Mario, Fox or Falco (needs Ollama with gemma4:e4b)",
+            variable=self.gomi, command=self.gomi_changed)
+        self.gomi_button.pack(anchor="w", pady=(6, 0))
         replays = ttk.Frame(ai)
         replays.pack(fill="x", pady=(4, 0))
         ttk.Label(replays, text="Her Falco learns from replays:").pack(side="left")
@@ -588,7 +625,7 @@ class Launcher:
         self.train_button.pack(side="right")
         self.train_bar = ttk.Progressbar(ai, mode="indeterminate", maximum=100)   # shown while she trains
         self.gomi_changed()
-        game = ttk.LabelFrame(self.options, text="Game", padding=8)
+        game = self.melee_frame = ttk.LabelFrame(self.options, text="Melee", padding=8)
         game.pack(fill="x", pady=(8, 0))
         self.p2_pick = tk.BooleanVar(value=self.opts["p2_pick"])
         ttk.Checkbutton(game, text="Opening P2's door gives it a random character the AI plays",
@@ -612,6 +649,7 @@ class Launcher:
         self.tmce_label.pack(side="left", padx=6)
         ttk.Button(tm, text="Change...", command=self.choose_tmce).pack(side="right")
         self.show_tmce()
+        self.game_changed()
 
         # Status (while playing)
         self.running = ttk.Frame(body)
@@ -646,9 +684,16 @@ class Launcher:
 
     def gomi_changed(self):
         """With Gomihyu on, the other AIs are off: their choice doesn't apply."""
-        state = "disabled" if self.gomi.get() else "!disabled"
+        state = "disabled" if self.gomi.get() or self.game.get() == "pplus" else "!disabled"
         for button in self.brain_buttons:
             button.state([state])
+
+    def game_changed(self):
+        """Project+ is the newer Phillip's alone, on Brawl Online's disc: Melee's choices don't apply."""
+        pplus = self.game.get() == "pplus"
+        self.gomi_button.state(["disabled" if pplus else "!disabled"])
+        self.pplus_box.state(["!disabled" if pplus else "disabled"])
+        self.gomi_changed()
 
     def offer_tidy_up(self):
         """Extracted over an old folder: the old melee.exe at the top starts the game without
@@ -961,13 +1006,15 @@ class Launcher:
 
     def save(self):
         self.opts.update(brain=self.brain.get(), p2_pick=self.p2_pick.get(), legal_stages=self.legal.get(),
-                         gomi=self.gomi.get(), box=self.box.get())
+                         gomi=self.gomi.get(), box=self.box.get(), game=self.game.get(),
+                         pplus_character=next(v for v, text in PPLUS_CHARACTERS if text == self.pplus_character.get()))
         play.save_settings(store_options(self.settings, self.opts))
 
     # ---- running play.py ------------------------------------------------
 
     def play(self, tmce_args=None):
-        if tmce_args is None and not self.opts.get("disc") and not self.choose_disc():
+        pplus = tmce_args is None and self.game.get() == "pplus"
+        if tmce_args is None and not pplus and not self.opts.get("disc") and not self.choose_disc():
             return
         if self.training is not None:
             if not self.messagebox.askyesno("AI-Melee", "Gomi's Falco is still training, and the game would "
@@ -988,7 +1035,7 @@ class Launcher:
             self.mode = "tmce"
             cmd = [str(console_python(sys.executable)), "-u", str(TMCE), *tmce_args]
         else:
-            self.mode = "gomi" if self.opts["gomi"] else self.opts["brain"]
+            self.mode = "pplus" if pplus else "gomi" if self.opts["gomi"] else self.opts["brain"]
             cmd = [str(console_python(sys.executable)), "-u", str(PLAY), *play_args(self.opts)]
         try:
             self.logfile = open(LOG, "w", encoding="utf-8", errors="replace")

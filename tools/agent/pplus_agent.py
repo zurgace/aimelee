@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""The newer Phillip (slippi-ai) plays Project+ in Brawl Online's Dolphin (PPLUS.md, phase 1).
+
+    slippi-env/bin/python pplus_agent.py --model weights/slippi/medium-v2 [--character falco]
+    slippi-env/bin/python pplus_agent.py --model weights/slippi/medium-v2 --smoke [--stage fd]
+
+Runs in slippi-ai's own Python (play.py --game pplus sets it up and starts this). Boots P+ offline
+(pplus_link), seats the AI on port 2 with its character (pplus_menu), and you play port 1 with
+your controller: pick your character and the stage, and play. After a match, Start on the results
+screen takes you back to the character select; the AI keeps its character.
+
+Each frame, P+'s state (pplus_state, from Dolphin's MemoryWatcher) goes through
+pplus_tables.melee_player into the melee.GameState slippi-ai's agent reads, slippi_agent.SlippiBrain
+steps on it, unchanged, and its pad goes to the game through pad_set (pplus_link.melee_stick and
+melee_trigger). What P+ cannot tell it is left neutral: no items or projectiles, no Randall or
+Fountain platforms, no Nana, and the controllers it was trained without.
+
+--smoke plays it alone: the harness drives both ports through the menus, P1 stands still, the AI
+plays until game set (or --seconds), then the results, the character select and a second match;
+it prints a PASS/FAIL report with the step latency and frames missed. Linux and macOS only
+(MemoryWatcher).
+"""
+
+import argparse
+import random
+import signal
+import sys
+import time
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import bridge  # noqa: E402
+import harness  # noqa: E402
+import pplus_link  # noqa: E402
+import pplus_menu  # noqa: E402
+import pplus_state  # noqa: E402
+import pplus_tables as T  # noqa: E402
+
+FIRST_FRAME = -123  # Melee's first frame: slippi-ai's agent resets on it
+RESULTS = "scVsResu"
+# The AI's characters: CSS id and ftKind, each checked live (the token placed, then the match's
+# fighter). medium-v2 plays more P+ veterans; their CSS ids are not checked yet.
+AI_CHARACTERS = {"falco": (pplus_menu.FALCO, 0x13), "fox": (pplus_menu.FOX, 0x06), "marth": (pplus_menu.MARTH, 0x11)}
+STAGES = {"bf": pplus_menu.BATTLEFIELD, "fd": pplus_menu.FINAL_DESTINATION}
+# slippi-ai's buttons as pad_set names (it never presses Start).
+BUTTONS = ((bridge.BUTTON_A, "A"), (bridge.BUTTON_B, "B"), (bridge.BUTTON_X, "X"), (bridge.BUTTON_Y, "Y"),
+           (bridge.BUTTON_Z, "Z"), (bridge.BUTTON_L, "L"), (bridge.BUTTON_R, "R"), (bridge.BUTTON_UP, "DUP"))
+UNMEASURED_STAGE = (T.BATTLEFIELD, False, (1.0, 0.0, 1.0, 0.0))
+
+
+def say(msg):
+    print(f"pplus: {msg}", flush=True)
+
+
+def pad_set_args(port, pad):
+    """A bridge.Pad (slippi_agent's controller: Melee units) as pad_set's arguments for P+."""
+    stick = pplus_link.melee_stick
+    return pplus_link.pad_args(port, [name for bit, name in BUTTONS if pad.button & bit],
+                               main=(stick(pad.stick_x), stick(pad.stick_y)),
+                               c=(stick(pad.cstick_x), stick(pad.cstick_y)),
+                               l=pplus_link.melee_trigger(pad.trigger_l), r=pplus_link.melee_trigger(pad.trigger_r))
+
+
+def fighter(st, port):
+    return next((f for f in st.fighters if f.port == port), None)
+
+
+def melee_fields(f, transform):
+    return T.melee_player(f.ft_kind, f.action, f.motion, f.situation, f.x, f.y, f.facing, f.damage, f.shield,
+                          f.invulnerable, f.jumps_used, f.total_jumps, transform)
+
+
+def game_state(st, frame, stage, transform):
+    """A melee.GameState for slippi-ai's agent (what slippi_db.parse_libmelee reads) from a
+    pplus_state.State: libmelee ports are P+'s plus one."""
+    import melee
+
+    gs = melee.GameState(frame=frame, stage=melee.Stage(stage))
+    for f in st.fighters:
+        p = melee_fields(f, transform)
+        ps = melee.PlayerState(character=melee.Character(p["character"]), action=melee.Action(p["action"]),
+                               percent=p["percent"], shield_strength=p["shield_strength"], stock=f.stocks,
+                               facing=p["facing"], invulnerable=p["invulnerable"], jumps_left=p["jumps_left"],
+                               on_ground=p["on_ground"])
+        ps.position.x, ps.position.y = p["x"], p["y"]
+        gs.players[f.port + 1] = ps
+    return gs
+
+
+def percentile(values, q):
+    v = sorted(values)
+    return v[min(len(v) - 1, int(q * len(v)))] if v else float("nan")
+
+
+class Stats:
+    """One match as the AI saw it."""
+
+    def __init__(self):
+        self.steps = []        # ms from the frame's state to pad_set answered
+        self.missed = 0        # game frames with no step (the state came late or merged)
+        self.actions = Counter()
+        self.unmapped = Counter()   # P+ statuses melee_action has no entry for, per port
+        self.first = self.last = None
+
+    def line(self):
+        ms = self.steps
+        return (f"{len(ms)} steps, {self.missed} frames missed, step p50 {percentile(ms, 0.5):.2f} ms, "
+                f"p99 {percentile(ms, 0.99):.2f} ms, max {max(ms, default=float('nan')):.2f} ms")
+
+
+class Session:
+    """The AI on one P+ port, through the menus and the matches."""
+
+    def __init__(self, brain, link, port, css_id, log=say):
+        self.brain, self.link, self.port, self.css_id, self.log = brain, link, port, css_id, log
+        self.h, self.w = link.h, link.watch
+        self.menu = pplus_menu.Menu(link.h, link.watch)
+        self.roster = None
+
+    def pad(self, **kw):
+        self.h.call("pad_set", **pplus_link.pad_args(self.port, **kw))
+
+    def alive(self):
+        return self.link.proc is not None and self.link.proc.poll() is None
+
+    # ---- menus
+
+    def seated(self):
+        css = self.menu.css
+        return (css(self.port, "kind") == pplus_menu.CSS_HUMAN and css(self.port, "token") >> 16 == 0
+                and css(self.port, "under") == self.css_id)
+
+    def seat(self):
+        """Join the character select on the AI's port and place its token (it stays placed after a match)."""
+        if self.seated():
+            return True
+        if self.roster is None:
+            self.roster = [b for b in self.h.read_mem(pplus_menu.ROSTER, 48) if b != 0xFF]
+        try:
+            self.menu.join(self.port)
+            self.menu.pick_character(self.port, self.css_id, self.roster)
+        except pplus_menu.MenuError as e:
+            self.log(f"could not seat the AI yet ({e}); trying again")
+            self.pad()
+            return False
+        self.pad()
+        return True
+
+    def leave_results(self, every=60):
+        """Start on the AI's port now and then: the results screen goes on once every player pressed it."""
+        n = 0
+        while self.menu.scene() == RESULTS:
+            if n % every == 0:
+                self.menu.tap(self.port, "START")
+            self.menu.frame()
+            n += 1
+
+    # ---- a match
+
+    def choose(self, st):
+        """slippi-ai's setup for this match, or None when it can't play it (the port stands still)."""
+        import melee
+        import slippi_agent
+
+        me = fighter(st, self.port)
+        them = [f for f in st.fighters if f.port != self.port]
+        if len(them) != 1:
+            self.log(f"slippi-ai plays one-on-one only ({len(st.fighters)} fighters here)")
+            return None
+        them = them[0]
+        char, exact = T.CHARACTERS.get(me.ft_kind, (None, False))
+        if not T.playable(me.ft_kind) or not self.brain.supports(melee.Character(char)):
+            self.log(f"no AI plays P+ fighter {me.ft_kind:#04x}; P{self.port + 1} stands still this match")
+            return None
+        if them.ft_kind not in T.CHARACTERS:
+            self.log(f"P+ fighter {them.ft_kind:#04x} has no Melee stand-in; P{self.port + 1} stands still")
+            return None
+        stage = T.stage_transform(st.stage) or UNMEASURED_STAGE
+        if stage is UNMEASURED_STAGE:
+            self.log(f"P+ stage {st.stage:#04x} is not measured: the AI reads it as Battlefield, unscaled")
+        self.brain.start_match(self.port + 1, them.port + 1)
+        opp, opp_exact = T.CHARACTERS[them.ft_kind]
+        self.log(f"{slippi_agent.display(melee.Character(char))}: slippi-ai plays P{self.port + 1} vs "
+                 f"{slippi_agent.display(melee.Character(opp))}{'' if opp_exact else ' (a stand-in)'} on "
+                 f"{melee.Stage(stage[0]).name.replace('_', ' ').title()}")
+        return stage
+
+    def play_match(self, until=None):
+        """One brain step a game frame, from the match's first frame with both fighters to game set
+        (or until(state)). Returns (Stats, last state)."""
+        stats, setup, start, last = Stats(), None, None, None
+        st = None
+        while True:
+            if not self.w.poll(2.0):
+                if not self.alive():
+                    break
+                continue
+            t0 = time.perf_counter()
+            st = self.w.state()
+            if not st.in_match or st.game_set or (until and until(st)):
+                break
+            me = fighter(st, self.port)
+            if me is None or len(st.fighters) < 2:
+                continue
+            if start is None:
+                start = st.frame
+                setup = self.choose(st) or False
+                stats.first = st
+            if not setup or st.frame == last:
+                continue  # stands still; or paused: hold the pad
+            if last is not None:
+                stats.missed += st.frame - last - 1
+            last = st.frame
+            pad = self.brain.step(game_state(st, FIRST_FRAME + st.frame - start, setup[0], setup[2]))
+            self.h.call("pad_set", **pad_set_args(self.port, pad))
+            stats.steps.append((time.perf_counter() - t0) * 1e3)
+            stats.actions[melee_fields(me, setup[2])["action"]] += 1
+            for f in st.fighters:
+                if T.melee_action(f.ft_kind, f.action, f.motion, f.situation) is None:
+                    stats.unmapped[(f.port, f.ft_kind, f.action, f.motion)] += 1
+            stats.last = st
+        if self.alive():
+            self.pad()
+        return stats, st
+
+    def match_over(self, stats, st):
+        last = stats.last
+        if last is None:
+            return
+        me = fighter(last, self.port)
+        others = [f for f in last.fighters if f.port != self.port]
+        score = ", ".join(f"P{f.port + 1} {max(0, f.stocks)} stocks {f.damage:.0f}%" for f in [me] + others)
+        self.log(f"match over: {score}; {stats.line()}")
+
+    def serve(self):
+        """Until the game window closes: seat the AI, play each match, leave the results."""
+        self.menu.to_css()
+        self.h.call("pad_clear", port=0)  # P1 back to your controller (to_css drove it)
+        self.log("AI ready: pick your character on P1 and a stage, then play")
+        while self.alive():
+            try:
+                scene = self.menu.scene()
+                if scene == pplus_state.SCENE_CSS:
+                    if not self.seated() and not self.seat():
+                        self.menu.frame(120)
+                    self.menu.frame()
+                elif scene == pplus_state.SCENE_MATCH:
+                    self.match_over(*self.play_match())
+                elif scene == RESULTS:
+                    self.leave_results()
+                else:
+                    self.menu.frame()
+            except pplus_menu.MenuError:
+                if not self.alive():
+                    break
+                raise
+
+
+# ---------------------------------------------------------------- the smoke check
+
+
+def smoke(session, args, report):
+    menu, h = session.menu, session.h
+    opponent = AI_CHARACTERS[args.opponent][0]
+    stage = STAGES[args.stage]
+    t0 = time.monotonic()
+    menu.start_match({0: opponent, session.port: session.css_id}, stage)
+    report.check("menus to a match", True, f"character select to GO in {time.monotonic() - t0:.1f} s")
+    menu.pad(0)  # P1 stands still
+    deadline = time.monotonic() + args.seconds
+    stats, st = session.play_match(until=lambda s: time.monotonic() > deadline)
+    first, last = stats.first, stats.last
+    me0, me1 = fighter(first, session.port), fighter(last, session.port)
+    p1_0, p1_1 = fighter(first, 0), fighter(last, 0)
+    report.check("the AI's fighter", T.playable(me0.ft_kind) and me0.ft_kind == AI_CHARACTERS[args.character][1],
+                 f"ftKind {me0.ft_kind:#04x}, total jumps {me0.total_jumps}")
+    report.check("total jumps read", me0.total_jumps == 2 and p1_0.total_jumps == 2,
+                 f"AI {me0.total_jumps}, P1 {p1_0.total_jumps}")
+    report.check("one step a game frame", stats.steps and stats.missed <= len(stats.steps) // 100, stats.line())
+    report.check("step under a frame (state to pad_set answered)", percentile(stats.steps, 0.99) < 8,
+                 f"p50 {percentile(stats.steps, 0.5):.2f} ms, p99 {percentile(stats.steps, 0.99):.2f} ms")
+    distinct = len(stats.actions)
+    report.check("the AI acts (Melee actions it was in)", distinct >= 10,
+                 f"{distinct} actions; most: " + ", ".join(f"{a} x{n}" for a, n in stats.actions.most_common(8)))
+    hurt = (p1_0.stocks - p1_1.stocks, p1_1.damage)
+    report.check("the AI hits the idle P1", hurt != (0, 0.0), f"P1 lost {hurt[0]} stocks, at {hurt[1]:.0f}%")
+    report.info("the AI took", f"{me0.stocks - me1.stocks} stocks, at {me1.damage:.0f}% "
+                f"(self-destructs count: P1 never attacks)")
+    unmapped = sum(stats.unmapped.values())
+    report.info("frames with an unmapped P+ status", f"{unmapped} (both fighters); "
+                + ", ".join(f"P{p + 1} ft {k:#x} status {a:#x} motion {m:#x} x{n}"
+                            for (p, k, a, m), n in stats.unmapped.most_common(5)))
+    if st is None or not st.game_set:
+        report.info("restart", f"skipped: no game set within {args.seconds} s")
+        return
+    menu.wait(lambda: menu.scene() == RESULTS, 900, "the results screen")
+    menu.pad(0, buttons=["START"])  # P1's Start, as the player presses it
+    session.leave_results()
+    menu.pad(0)
+    menu.wait(lambda: menu.scene() == pplus_state.SCENE_CSS, 600, "the character select")
+    menu.frame(30)
+    report.check("results, then the character select, the AI still seated", session.seated(),
+                 f"css kind {menu.css(session.port, 'kind')}, under {menu.css(session.port, 'under'):#x}")
+    pages = h.read_mem(pplus_menu.STAGE_PAGES, 0x28)
+    kinds = h.read_mem(pplus_menu.STAGE_SLOT_KINDS, 0x100)
+    menu.start(0)
+    menu.pick_stage(stage, pages, kinds, 0)
+    menu.pad(0)
+    start = [None]
+
+    def five_seconds(s):
+        start[0] = start[0] or s.frame
+        return s.frame - start[0] > 300
+    again, _ = session.play_match(until=five_seconds)
+    report.check("a second match: the AI steps again", len(again.steps) > 200, again.line())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    pplus_link.add_args(ap)
+    ap.add_argument("--model", type=Path, required=True, help="a slippi-ai model file (e.g. medium-v2)")
+    ap.add_argument("--character", choices=[*AI_CHARACTERS, "random"], default="random",
+                    help="the AI's character (default: one of them at random)")
+    ap.add_argument("--port", type=int, default=2, choices=[2, 3, 4], help="the AI's port (default 2)")
+    ap.add_argument("--smoke", action="store_true", help="the AI against an idle P1, then a PASS/FAIL report")
+    ap.add_argument("--opponent", choices=list(AI_CHARACTERS), default="fox", help="--smoke: P1's character")
+    ap.add_argument("--stage", choices=list(STAGES), default="fd", help="--smoke: the stage")
+    ap.add_argument("--seconds", type=float, default=240, help="--smoke: the longest the first match runs")
+    args = ap.parse_args(argv)
+    if pplus_link.WINDOWS:
+        pplus_link.fail("P+ play reads Dolphin's MemoryWatcher, which Windows builds of Dolphin lack (PPLUS.md)")
+    if args.character == "random":
+        args.character = random.choice(sorted(AI_CHARACTERS))
+    inst = pplus_link.resolve(args)
+
+    import slippi_agent
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # play.py's stop: close Dolphin on the way out
+    brain = slippi_agent.SlippiBrain(args.model, async_inference=True)
+    took = brain.prepare(args.port)
+    say(f"model {args.model.name} ready (warm-up {took:.1f} s); the AI plays {args.character.title()} on P{args.port}")
+    report = harness.Report("P+: slippi-ai plays") if args.smoke else None
+    try:
+        with pplus_link.Link(inst, keep=args.keep, audio=not args.smoke) as link:
+            session = Session(brain, link, args.port - 1, AI_CHARACTERS[args.character][0])
+            if args.smoke:
+                try:
+                    smoke(session, args, report)
+                except (pplus_menu.MenuError, pplus_link.HarnessError) as e:
+                    report.check("ran to the end", False, str(e))
+            else:
+                session.serve()
+    except pplus_link.HarnessError as e:
+        if report is None:
+            say(f"the game closed ({e})")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        brain.stop()
+    if report is not None:
+        sys.exit(0 if report.print() else 1)
+
+
+if __name__ == "__main__":
+    main()
