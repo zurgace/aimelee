@@ -409,12 +409,11 @@ are features the network sees, not targets it learns. The rules, Melee's where P
 - **Speed:** about 7.8 s a step, uncapped (all 16 threads), with session 3's Dolphin and agent
   running beside it (load ~20 to 29; slippi-ai's data source takes 0.014 s a batch, so it's the
   network). A full base run is 2,583 steps (3 passes): about 5.6 hours at that rate. The owner's.
-- **CPU cap:** that uncapped run starved live play. Session 3 measured medium-v2's step go from
-  p50 0.24 ms to 42 ms (p99 118 ms), so the AI missed most frames. `pplus_train.py` now caps itself
-  by default: TensorFlow gets half the CPU threads (`--threads`, intra-op; 2 inter-op), and the
-  process runs at nice 19. The desktop app starts processes at nice -8, so the nice matters.
-  Checked that the settings take effect (nice 19, 8 and 2 threads); a capped run's step time and
-  live play beside it are not measured yet. Steps will be slower than above.
+- **Priority:** `pplus_train.py` runs itself at nice 19, so a game played during a long run comes
+  first. The desktop app starts processes at nice -8, so this matters (checked: -8 becomes 19). The
+  frames live play missed during the short run were session 3's own bug (Python's GIL switch
+  interval), not this load; with that fixed it misses none at load 10. So there is no thread cap: a
+  niced run only takes idle CPU anyway.
 
 **Gomi's Falco for P+** (`pplus_train.py --falco`): the owner (the connect code in the most files, 96
 of 98, `gomi_train.owner_of`) has 58 Falco games (8 held out), trained from the P+ base into
@@ -429,7 +428,7 @@ of 98, `gomi_train.owner_of`) has 58 Falco games (8 held out), trained from the 
   4 hours at that rate.
 
 **The owner's full runs** (slippi-env, main checkout, hours each, so not run here; pause, pick up and
-`--minutes` as `gomi_train`; capped as above, `--threads 16` when nothing else needs the machine):
+`--minutes` as `gomi_train`; at nice 19 as above):
 
 ```sh
 cd tools/agent
