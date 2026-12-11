@@ -77,8 +77,8 @@ def log(msg):
 
 # ---------------------------------------------------------------- the files
 
-def paths(gomi_dir):
-    falco = Path(gomi_dir) / "falco"
+def paths(gomi_dir, name="falco"):
+    falco = Path(gomi_dir) / name
     train = falco / "train"
     return {"falco": falco, "train": train, "parsed": train / "Parsed", "rows": train / "parsed.json",
             "meta": train / "meta.json", "latest": train / "latest.pkl", "model": falco / "model",
@@ -229,9 +229,12 @@ def parse_new(source, p):
 
 # ---------------------------------------------------------------- 3. train
 
-def train(p, rows, owner, base_path, max_minutes=None):
+def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=None, keep=None,
+          who="her Falco", what="your Falco games"):
     """Fine-tune on the owner's Falco games; the best model so far is saved as it goes, and a pause (the
-    pause file, SIGTERM) saves where it is for the next run to pick up."""
+    pause file, SIGTERM) saves where it is for the next run to pick up. Other runs (pplus_train) pass the
+    games, slippi-ai's character filter, `keep` (a side of a game: its ReplayInfo -> bool), no owner
+    (everyone's sides) and the words for their lines."""
     import numpy as np
     import tensorflow as tf
     from slippi_ai import data as data_lib, flag_utils, saving as generic_saving
@@ -241,7 +244,9 @@ def train(p, rows, owner, base_path, max_minutes=None):
         p["pause"].unlink(missing_ok=True)
         log("paused before training began; train again to start")
         return
-    games = [r for r in rows.values() if falco_game(r, owner) is None]
+    if games is None:
+        games = [r for r in rows.values() if falco_game(r, owner) is None]
+    characters = characters or FALCO_NAME
     train_rows, test_rows = split(games)
     p["meta"].write_text(json.dumps(games))
     try:
@@ -258,11 +263,11 @@ def train(p, rows, owner, base_path, max_minutes=None):
         resume = None
     start = p["model"] if p["model"].is_file() and info.get("player") == owner else base_path
     if resume is None and start == p["model"] and info.get("games") == len(games) and info.get("done"):
-        log(f"her Falco has already learned from all {len(games)} of your Falco games")
+        log(f"{who} has already learned from all {len(games)} of {what}")
         return
     state = generic_saving.load_state_from_disk(str(start))    # older models (medium-v2) need its unpickler
     begin = "where she paused" if resume else "her last model" if start == p["model"] else Path(start).name
-    log(f"learning from {len(train_rows)} of your Falco games ({len(test_rows)} held out to check her on), "
+    log(f"learning from {len(train_rows)} of {what} ({len(test_rows)} held out to check her on), "
         f"starting from {begin}")
 
     cfg = generic_saving.upgrade_config(state["config"])
@@ -274,7 +279,7 @@ def train(p, rows, owner, base_path, max_minutes=None):
             config.observation = flag_utils.dataclass_from_dict(type(config.observation), cfg["observation"])
     d = config.dataset
     d.data_dir, d.meta_path = str(p["parsed"]), str(p["meta"])
-    d.allowed_characters, d.allowed_opponents, d.allowed_names = FALCO_NAME, "all", owner
+    d.allowed_characters, d.allowed_opponents, d.allowed_names = characters, "all", owner or "all"
     d.banned_names, d.swap, d.mirror = "none", True, False
     config.data.batch_size, config.data.unroll_length, config.data.num_workers = BATCH, UNROLL, 0
     config.data.shared_memory = False    # its worker processes need "forkserver", which Windows lacks
@@ -288,6 +293,7 @@ def train(p, rows, owner, base_path, max_minutes=None):
         learner.value_optimizer.apply = lambda grads, params: None
     with contextlib.redirect_stdout(io.StringIO()):     # its "Banned names" list: the opponents' sides it left out
         replays = data_lib.replays_from_meta(d)        # the owner's side of each game
+    replays = [r for r in replays if keep is None or keep(r)]
     test_md5 = {r["slp_md5"] for r in test_rows}
     train_md5 = {r["slp_md5"] for r in train_rows}
     kw = dict(name_map=state.get("name_map") or {"": 0}, extra_frames=policy.delay + 1,
@@ -314,7 +320,7 @@ def train(p, rows, owner, base_path, max_minutes=None):
     def save(where, loss, done=False):
         out = {k: v for k, v in state.items() if k not in ("rl_config", "agent_config", "opponent")}
         out["config"] = dict(state["config"])
-        out["config"]["dataset"] = dict(out["config"].get("dataset") or {}, allowed_characters=FALCO_NAME,
+        out["config"]["dataset"] = dict(out["config"].get("dataset") or {}, allowed_characters=characters,
                                         allowed_opponents="all")
         out["state"] = dict(policy=tuple(v.numpy() for v in policy.variables))
         tmp = where.with_suffix(".tmp")
@@ -418,7 +424,7 @@ def train(p, rows, owner, base_path, max_minutes=None):
         info["done"] = True
         p["info"].write_text(json.dumps(info, indent=1))
     if best < first:
-        log(f"her Falco learned from your games: {first:.2f} -> {best:.2f} error on games she never saw "
+        log(f"{who} learned from your games: {first:.2f} -> {best:.2f} error on games she never saw "
             f"({(first - best) / first:.0%} less); saved as {p['model']}")
     else:
         log("no better than where it started: nothing saved this time")

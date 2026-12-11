@@ -517,4 +517,119 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
 
 ### 4. Fine-tune and Gomi's Falco
 
-Nothing yet.
+Done 2026-12-11 on the owner's machine (RTX 2070, 16 threads; slippi-ai's TensorFlow runs on the CPU
+there). `pplus_dataset.py`, `pplus_train.py` (over `gomi_train.py`'s code), tests with synthetic replays
+only. The owner's replays are in `~/Brawl Online` (not under `~/.config`); all the
+numbers below are aggregates over the 98 there.
+
+**Dataset** (`pplus_dataset.py`): per replay, the parquet `Game` and the metadata row slippi_db makes
+of a `.slp` (`parse_slp`), named by the file's md5, so slippi-ai's learner and `gomi_train` take them
+unchanged.
+
+- **Built:** 96 of 98 replays (1,100,219 frames); the other 2 are shorter than a minute (slippi_db's
+  `MIN_FRAMES`). All 96 pass slippi_db's `check_game_data`. 20 s to check them all with `python3`,
+  33 s to write them in slippi-env (442 MB of parquet, uncompressed as slippi_db's default).
+- **Fields:** read by `pplus_state`'s own Locations chains, found in the replay's FTSP blocks
+  (`fields()`: a Locations chain reads a pointer at every step, an FTSP block's chain at every step
+  but its last). That folds `brep_read.FIELDS`'s `shortcut:` offsets into what `pplus_state`
+  documents: on the real layout the two agree on all ten shared fields (a test holds them together).
+  For `pplus_state.py`'s docstring at merge (I didn't edit it): situation 1 (ledge) is seen in the
+  replays and 5 around KOs; FTSP names module +0x1C collisionAttack and +0x20 collisionHit, where
+  `pplus_state` calls +0x1C the collision hit module.
+- **Not in the blocks:** jumps used and the shield (behind instance work pointers) and the hit
+  status (+0x6A0, past the 128 bytes kept). Checked by searching every word of every block for a
+  shield-like float and a jumps-like int: none.
+- **Players:** `pplus_tables.melee_player()` per frame, nothing else. Frame alignment: FRMS frame i's
+  pad and FTRM frame i's state pair like slippi's pre and post frames (an X or Y press shows jump squat
+  in the same frame's block 180 times of 184, an A from Wait changes the status in the same frame 57
+  of 57).
+- **Controllers:** the inverse of live play's calibration. A stick offset o (the pad's signed byte)
+  becomes the Melee axis that `pplus_link.melee_stick` turns back into o: 0 below its first live
+  offset (28), else round(o × 0.010325 × 80), clamped to ±80 (exact for every Melee value, a test
+  checks all 161). P+'s vector clamp (length 99) comes first and Melee's circle
+  (`controller.melee`) last, so a full diagonal is Melee's 56, 56. Triggers: under 45 is 0 (P+
+  doesn't shield there), else min(raw, 140), the shoulder is the larger / 140. Buttons: the same bits
+  as Melee's.
+- **Neutral, as live:** no items, Randall at 0, Fountain's platforms at 0, no Nana. Session 3 decides
+  what live play sends; this dataset uses zeros, to be aligned at merge if session 3 differs.
+- **Characters:** a game with an ftKind not in `pplus_tables.CHARACTERS` is left out (none here). The
+  row also keeps `pplus.playable` per side (`pplus_tables.playable`).
+
+**Shield and jumps used: derived from the status sequence** (`derive()`), not from playback.
+Playback in Brawl Online's Dolphin would mean about 5 hours of real-time replay for 1.1 M frames,
+plus driving its replay player from the harness, which its docs don't cover; the derived values
+are features the network sees, not targets it learns. The rules, Melee's where P+'s aren't known:
+
+- **Shield:** 60 at start and after a KO (Dead, Standby, Rebirth); −0.27 a frame in Guard_On, Guard
+  and Guard_Damage (session 1's live drain); +0.07 otherwise (Melee's regeneration, not measured in
+  P+); 0 while broken, 30 after (Melee's, not measured). Hits on the shield cost only the drain:
+  their damage isn't in the replay. Lowest derived value 11.05; median of each fighter's lowest 48.1.
+- **Jumps used:** 0 on the ground; 1 on leaving it (a jump or a walk-off, Melee's
+  `ftCommon_8007D5D4`) and on the ledge (Melee's catch is an air state with the ground jump spent);
+  +1 on each Jump_Aerial or Fly start (Fly is Meta Knight's and Pit's further jumps here) or restart;
+  all once in Fall_Special. Total jumps: 2, except Meta Knight and Pit at 3, the most seen in one
+  airtime (a lower bound: the live link reads the real total). Shares: jumps left 0 9.8%, 1 33.0%,
+  2 56.7%, 3 0.5%.
+- **Intangible:** Rebirth, Cliff_Catch, and the dodges' Melee frames (spot dodge 2-15, rolls 4-19,
+  air dodge 4-29; P+'s motion frame is 0 on a status's first frame). 5.3% of frames.
+
+**Fine-tune** (`pplus_train.py`, a thin layer over `gomi_train.py`):
+
+- `gomi_train.train` gained keyword arguments with the old defaults: the games, slippi-ai's
+  character filter, `keep` (a side's `ReplayInfo` → bool), no owner (everyone's sides) and the words
+  for its lines; `paths()` a directory name. The Melee run is unchanged (its tests pass).
+- **P+ base:** from medium-v2, on every side whose fighter is `playable` (both players'): 93 games
+  (16 held out by md5, `gomi_train.held_out`), 123 playable sides (Falco 66, Marth 32, Captain Falcon
+  10, Peach 5, Samus 5, Fox 3, Luigi 1, Sheik 1); the 63 others (Wolf as Fox, ...) are only
+  opponents. Saved as `<gomi>/pplus/model`, playing medium-v2's 12 characters (those in no replay as
+  medium-v2 did; the short run's model below predates that and lists the 8 it trained on).
+- **Short run** (100 steps, then `--minutes` stopped it at the first check): medium-v2 untouched
+  1.38 error on the 16 held-out games' playable sides, the P+ base 0.86 after 100 steps (38% less).
+  The error is slippi-ai's policy loss (the controller's negative log-likelihood) on 20 fixed
+  held-out batches of 16 × 64 frames, as `gomi_train` measures it.
+- **Speed:** about 7.8 s a step, uncapped (all 16 threads), with session 3's Dolphin and agent
+  running beside it (load ~20 to 29; slippi-ai's data source takes 0.014 s a batch, so it's the
+  network). A full base run is 2,583 steps (3 passes): about 5.6 hours at that rate. The owner's.
+- **Priority:** `pplus_train.py` runs itself at nice 19, so a game played during a long run comes
+  first. The desktop app starts processes at nice -8, so this matters (checked: -8 becomes 19). The
+  frames live play missed during the short run were session 3's own bug (Python's GIL switch
+  interval), not this load; with that fixed it misses none at load 10. So there is no thread cap: a
+  niced run only takes idle CPU anyway.
+
+**Gomi's Falco for P+** (`pplus_train.py --falco`): the owner (the connect code in the most files, 96
+of 98, `gomi_train.owner_of`) has 58 Falco games (8 held out), trained from the P+ base into
+`<gomi>/falco-pplus/model` (and `model.json`), which `slippi_agent.SlippiBrain` loads.
+
+- **Short run** (100 steps from the short P+ base above): on the owner's 8 held-out Falco games,
+  medium-v2 untouched 1.51, the P+ base 1.13, her P+ Falco 0.98 after 100 steps (35% less than
+  medium-v2). The model loads in `SlippiBrain` (imitation, 21 frames of delay, Falco) and steps in
+  `slippi_agent.probe` (p50 9.9 ms). Both short-run models are in the session's scratchpad, not in
+  `gomi/`: the full runs replace them.
+- **Speed:** about 7.4 s a step, uncapped under the same load; a full run is 1,827 steps, about
+  4 hours at that rate.
+
+**The owner's full runs** (slippi-env, main checkout, hours each, so not run here; pause, pick up and
+`--minutes` as `gomi_train`; at nice 19 as above):
+
+```sh
+cd tools/agent
+slippi-env/bin/python pplus_train.py            # the P+ base: gomi/pplus/model
+slippi-env/bin/python pplus_train.py --falco    # then Gomi's Falco for P+: gomi/falco-pplus/model
+```
+
+**For session 3 and the merge:**
+
+- Live play should send what the dataset assumes, or the dataset changes to match: items, Randall,
+  Fountain's platforms and Nana at zero; the shield, jumps used and intangibility read live (the
+  dataset's derivation stands in for them). Total jumps: live reads `[fighter+0xD0]+0x3B0`, the dataset
+  uses 2 (3 for Meta Knight and Pit).
+- `pplus_agent.py` can play `gomi/pplus/model` in place of medium-v2, and Gomi's persona
+  `gomi/falco-pplus/model`; wiring both in is after merge.
+
+**Still unknown:**
+
+- The derived values against live ones: P+'s shield regeneration and post-break value, Jump_Count
+  after a ledge catch, a walk-off and a hit, the dodges' intangible frames. A live check reading
+  `jumps_used`, `shield` and `hit_status` beside `derive()` on the same frames would settle them.
+- The full runs' held-out error, and whether the P+ Falco plays like the owner.
+- Windows: training works there as `gomi_train` does; live P+ state doesn't yet (MemoryWatcher).
