@@ -1,13 +1,23 @@
 # P+: still to do
 
-Open items from session 3 (slippi-ai plays P+). The details are in [PPLUS.md](PPLUS.md), section
-"3. slippi-ai plays P+".
+Open P+ items. The details are in [PPLUS.md](PPLUS.md), sections 3 (slippi-ai plays P+) and 4
+(fine-tune and Gomi's Falco).
 
 ## For the owner
 
 - [ ] **Play a P+ match against slippi-ai from the launcher** (Linux): choose Project+, then Play.
       Note how it plays against someone who fights back.
-- [ ] **Merge `claude/pplus-slippi-play-89bacd` into `main`.** It is not pushed or merged yet.
+- [ ] **The full training runs** (slippi-env, `tools/agent`, hours each, at nice 19):
+      `pplus_train.py` (the P+ base, `gomi/pplus/model`), then `pplus_train.py --falco` (Gomi's
+      Falco for P+, `gomi/falco-pplus/model`).
+
+## Align live play and the training data
+
+- [ ] **Randall:** live play computes it on Yoshi's Story; the dataset sends 0.
+- [ ] **Shield, jumps used, intangibility:** live play reads them; the dataset derives them from the
+      status sequence. Check `derive()` against the live values on the same frames.
+- [ ] **The trained models in play:** `pplus_agent.py --model` takes either, but the launcher
+      offers neither yet.
 
 ## Put off
 
