@@ -9,7 +9,7 @@ Play Super Smash Bros. Melee on your PC against **Phillip**, the Melee AI. The g
 ## Contents
 
 - [Built on](#built-on)
-- [Install on Linux (CachyOS)](#install-on-linux-cachyos)
+- [Install on Linux](#install-on-linux)
 - [Install on Windows 10/11](#install-on-windows-1011)
 - [Playing](#playing)
 - [Training Mode (TM-CE)](#training-mode-tm-ce)
@@ -37,89 +37,51 @@ AI-Melee's own part:
 - **Tournament-only random stages.**
 - **The launcher**, with **Gomihyu** (an optional language-model AI for P2) and a **Training Mode** button that opens TM-CE in Dolphin.
 
-## Install on Linux (CachyOS)
+## Install on Linux
 
-Written for CachyOS and other Arch-based systems, so package names are pacman's. Commands are typed in a terminal; they work in fish and bash alike. Plan on about 4 GB of disk space.
-
-1. **Install the packages** (once). Also install your graphics card's Vulkan driver: `nvidia-utils` (NVIDIA), `vulkan-radeon` (AMD) or `vulkan-intel`.
-
-   ```sh
-   sudo pacman -S --needed base-devel git cmake ninja python python-numpy uv tk \
-       vulkan-icd-loader openssl curl libx11 libxext libxrandr libxcursor libxi \
-       libxfixes libxss libxkbcommon libxtst wayland wayland-protocols libdecor \
-       alsa-lib libpulse dbus systemd-libs
-   ```
-
-2. **Download AI-Melee and Phillip** side by side.
-
-   ```sh
-   mkdir -p ~/src && cd ~/src
-   git clone https://github.com/zurgace/aimelee.git ai-melee
-   git clone https://github.com/vladfi1/phillip.git
-   ```
-
-3. **Build the game** (a few minutes; the first build downloads some libraries).
-
-   ```sh
-   cd ~/src/ai-melee
-   cmake -B build -G Ninja && ninja -C build
-   ```
-
-4. **Add the AI-Melee shortcut.** This puts AI-Melee in your app menu (under Games) and on your desktop.
-
-   ```sh
-   python3 ~/src/ai-melee/tools/agent/launcher.py --install
-   ```
-
-5. **First run.** Click **AI-Melee**, choose your disc with **Change...**, and press **Play**. The first time, before the game opens, it sets up the AIs. The launcher shows each step:
-   - it converts the 2017 agents (about 250 MB of downloads, a few minutes);
-   - it sets up the newer Phillip (about 2.5 GB, the longest step) and downloads its model;
-   - it times the model on your computer once.
-
-   Later starts take seconds.
-
-**Updating:**
+Open a terminal (Konsole, Alacritty, foot, any of them), paste this line and press Enter:
 
 ```sh
-cd ~/src/ai-melee && git pull && ninja -C build
+curl -fsSL https://raw.githubusercontent.com/zurgace/aimelee/main/install.sh | sh
 ```
 
-**Removing the shortcut:** `python3 ~/src/ai-melee/tools/agent/launcher.py --uninstall`.
+That's all. It asks for no password and installs nothing system-wide: AI-Melee, with a Python of its own, goes into `~/.local/share/ai-melee`. It adds **AI-Melee** to your app menu (under Games) and your desktop, then opens it. Choose your disc with **Change...** and press **Play**.
 
-**Without the launcher:** `python3 ~/src/ai-melee/tools/agent/play.py` does the same from a terminal and prints the AI's log there. `play.py --help` lists every option.
+- **What you need:** a 64-bit PC with a Linux from 2024 or newer (CachyOS, Arch, Fedora 40+, Ubuntu 24.04+, Linux Mint 22+ and the like), your graphics card's Vulkan driver (usually already there), an internet connection for the first run, and about 4 GB of disk space.
+- **First run only:** before the game opens, the launcher sets up the AIs and shows each step: it downloads Phillip and converts his 2017 agents, sets up the newer Phillip (about 2.5 GB, the longest step) and times its model on your computer once. Later starts take seconds.
+- **Updating:** run the same line again. Your settings, your disc and the AI's downloads are kept.
+- **Removing:** `~/.local/share/ai-melee/python/bin/python3 ~/.local/share/ai-melee/ai-melee/launcher.py --uninstall && rm -rf ~/.local/share/ai-melee`.
+
+### From source (for developers)
+
+On CachyOS and other Arch-based systems:
+
+```sh
+sudo pacman -S --needed base-devel git cmake ninja python python-numpy uv tk \
+    vulkan-icd-loader openssl curl libx11 libxext libxrandr libxcursor libxi \
+    libxfixes libxss libxkbcommon libxtst wayland wayland-protocols libdecor \
+    alsa-lib libpulse dbus systemd-libs
+git clone https://github.com/zurgace/aimelee.git ~/src/ai-melee && cd ~/src/ai-melee
+cmake -B build -G Ninja && ninja -C build
+python3 tools/agent/launcher.py --install    # the app-menu and desktop shortcut
+```
+
+Update with `git pull && ninja -C build`. `python3 tools/agent/play.py` plays from a terminal, with the AI's log there (`--help` lists every option). Phillip is downloaded into `tools/agent/phillip` on first run, unless a checkout of it sits beside this one (`~/src/phillip`). `launcher.py --uninstall` removes the shortcut.
 
 ## Install on Windows 10/11
 
-For 64-bit Windows 10 or 11 with an up-to-date graphics driver. Nothing is compiled: you download a ready-made build. Plan on about 4 GB of disk space and an internet connection for the first run.
-
-1. **Install Python 3.12.** Download the "Windows installer (64-bit)" from [python.org](https://www.python.org/downloads/windows/). On the installer's first screen, tick **Add python.exe to PATH**, then click **Install Now**.
-
-2. **Install two Python packages.** Open PowerShell (Start menu, type `powershell`, press Enter) and run:
-
-   ```powershell
-   py -m pip install numpy uv
-   ```
-
-   If pip warns that a Scripts folder "is not on PATH", you can ignore it.
-
-3. **Download AI-Melee.**
-   - Open the [Releases page](https://github.com/zurgace/aimelee/releases) and download `AI-Melee-Windows-x86_64.zip` from the newest release.
-   - Right-click the zip, choose **Extract All...**, and extract it somewhere you own, for example `C:\Games`. Not under `C:\Program Files`: the AI saves files next to itself.
-   - You get a folder `AI-Melee` with **`AI-Melee.exe`** (the one to double-click), `Play AI-Melee.bat`, and the folders `ai-melee` (the AI) and `game` (the game itself).
-
-4. **Download Phillip.**
-   - On [github.com/vladfi1/phillip](https://github.com/vladfi1/phillip), click the green **Code** button, then **Download ZIP**.
-   - Extract it into the `AI-Melee` folder, so that folder now also contains `phillip-master`.
-
-5. **Play.** Double-click **`AI-Melee.exe`**. The AI-Melee launcher opens, the same window as on Linux. (Don't start `game\melee.exe` directly: that's the plain game, without the AI.)
-   - **Add desktop shortcut** (bottom of the window) puts AI-Melee on your desktop and in the Start menu, so you don't need the folder again.
+1. **Download** [AI-Melee-Windows-x86_64.zip](https://github.com/zurgace/aimelee/releases/latest/download/AI-Melee-Windows-x86_64.zip).
+2. **Extract it:** right-click the zip, choose **Extract All...**, and extract it somewhere you own, for example `C:\Games`. Not under `C:\Program Files`: the AI saves files next to itself.
+3. **Play:** open the extracted `AI-Melee` folder and double-click **`AI-Melee.exe`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway** (the build isn't code-signed).
+   - **Add desktop shortcut** (bottom of the window) puts AI-Melee on your desktop and in the Start menu.
    - Choose your disc with **Change...** and press **Play**.
-   - **First run only:** a one-time setup. The 2017 agents are converted, the newer Phillip is set up (about 2.5 GB), and the model is timed once. The launcher shows each step; wait for **AI ready**.
-   - **Later starts** take seconds. Press **Esc** in the game (handy in fullscreen), close its window, or press **Quit game**, and the launcher comes back.
 
-   `Play AI-Melee.bat` still works too: it starts AI-Melee the old way, with the log in a console window.
+Nothing else to install: Python comes inside the download. You need 64-bit Windows 10 or 11 with an up-to-date graphics driver, an internet connection for the first run, and about 4 GB of disk space.
 
-**Updating:** download the newest zip and extract it over your `AI-Melee` folder. Your settings and the converted agents are kept.
+- **First run only:** a one-time setup before the game opens. Phillip is downloaded and his 2017 agents converted, the newer Phillip is set up (about 2.5 GB) and its model timed once. The launcher shows each step; wait for **AI ready**. Later starts take seconds.
+- **Quitting:** press **Esc** in the game (handy in fullscreen), close its window, or press **Quit game**, and the launcher comes back.
+- Don't start `game\melee.exe` directly: that's the plain game, without the AI. `Play AI-Melee.bat` starts AI-Melee with its log in a console window.
+- **Updating:** download the newest zip and extract it over your `AI-Melee` folder. Your settings and the AI's downloads are kept.
 
 ## Playing
 
@@ -199,26 +161,22 @@ Both are remembered; later presses start TM-CE straight away, and closing Dolphi
   - Linux: press **Change...** in the launcher.
   - Windows: delete `ai-melee\settings.json`, or run the `.bat` with `--iso <path>`.
 - **"Windows protected your PC"** when starting: the build isn't code-signed. Click **More info**, then **Run anyway**.
-- **"Python was not found" or `py` is not recognized** (Windows): run the Python installer again, choose **Modify**, and tick **py launcher** and **Add Python to environment variables**.
-- **"cannot find Phillip's agent":** check that Phillip was downloaded next to AI-Melee:
-  - Linux: `~/src/phillip`;
-  - Windows: `AI-Melee\phillip-master`.
+- **"could not download Phillip" / "cannot find Phillip's agent":** check your internet connection and press **Play** again; AI-Melee downloads Phillip on its first run.
 - **Can't dash on a box controller** (HayBox, B0XX, Frame1): these send the stick values Dolphin reads, and the game has to read them the same way.
   - Boxes in DInput mode are recognised by name.
   - One in XInput mode (most Pico-based HayBox boxes) looks like an Xbox pad. Tick **I play on a box controller** in the launcher.
-- **The launcher doesn't open (Linux):** install Tk with `sudo pacman -S tk`.
+- **The launcher doesn't open (Linux, from source):** install Tk with `sudo pacman -S tk`.
 - **The game doesn't start, or shows a black window:** update your graphics driver.
   - On Windows, double-click `game\RUN-AND-LOG.bat` and read `game\melee-pc.log`.
   - melee-pc's [FAQ](https://999sian.github.io/melee-pc/) covers first-run problems.
-- **AI-Melee.exe says it needs Python:** install Python 3.12 as in step 1, with **Add python.exe to PATH** ticked.
+- **AI-Melee.exe can't find its Python:** extract the whole zip again (step 2) and start `AI-Melee.exe` from the extracted folder, not from inside the zip.
 - **Updating by extracting over an old folder:** the old game files are left at the top of the folder, including an old `melee.exe` that starts the game without the AI. The launcher offers to remove them; say yes.
-- **The launcher doesn't open (Windows):** run the python.org installer again, choose **Modify**, and tick **tcl/tk and IDLE**. Or use `Play AI-Melee.bat`.
 - **Anything else:** the full log is behind **Show log** in the launcher (also saved in `ai-melee.log`), or in the console window with `Play AI-Melee.bat`.
 
 ## For the maintainer: publishing the Windows download
 
-1. On GitHub, open **Actions** → **AI-Melee Windows release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.11`). Pushing an `ai-melee-v...` tag does the same.
-2. About 12 minutes later the release appears with `AI-Melee-Windows-x86_64.zip` and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces the zip. If you share the zip on Google Drive too, upload the new one.
+1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.11`). Pushing an `ai-melee-v...` tag does the same.
+2. About 12 minutes later the release appears with `AI-Melee-Windows-x86_64.zip`, `AI-Melee-Linux-x86_64.tar.gz` (what `install.sh` downloads from the newest release) and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces them. Mark other releases (like `models`) as not latest, or `install.sh` and the Windows download link look for the files there. If you share the zip on Google Drive too, upload the new one.
 
 Fallback on your own PC (builds the same zip in an Ubuntu container; needs podman): `tools/agent/build_windows_zip.sh` writes `dist/AI-Melee-Windows-x86_64.zip`, which you attach to a new release by hand. melee-pc's own Build workflow only runs when started by hand.
 

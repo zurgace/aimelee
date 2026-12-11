@@ -36,7 +36,9 @@ known gaps are in [tools/agent/NOTES.md](tools/agent/NOTES.md).
     (moves); `gomi_options.py`, `gomi_reads.py`, `gomi_review.py`, `gomi_timing.py`,
     `gomi_handbook.py` (learning); `gomi_replays.py`, `gomi_clips.py`, `gomi_train.py` (from
     replays).
-  - **Packaging:** `windows/` and `package_windows_agent.sh`. Tests are in `tools/agent/tests/`.
+  - **Packaging:** `windows/`, `package_windows_agent.sh`, `package_linux_agent.sh` and
+    `bundle_python.sh` (each download's own Python, numpy and uv); `/install.sh` is the Linux
+    `curl | sh` installer. Tests are in `tools/agent/tests/`.
 - Runtime files, all git-ignored: `tools/agent/{weights,slippi-env,gomi}/`, `settings.json`,
   `ai-melee.log`.
 
@@ -62,11 +64,12 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
 
 ## CI and releases
 
-- `ai-melee-windows-check.yml` ("AI-Melee agent on Windows") runs on pushes to `tools/agent/**`:
-  slippi-env without Git, the medium-v2 probe, the live loops, a few training steps, then all the
+- `ai-melee-windows-check.yml` ("AI-Melee agent on Windows") runs on pushes to `tools/agent/**`,
+  with the zip's own Python (`bundle_python.sh`): its Tk window, slippi-env without Git, the medium-v2 probe, the live loops, a few training steps, then all the
   agent tests.
-- `ai-melee-windows.yml` ("AI-Melee Windows release"): dispatch with `release_tag` (e.g.
-  `ai-melee-v0.11`) to build and publish the Windows zip. The release text is
+- `ai-melee-windows.yml` ("AI-Melee release"): dispatch with `release_tag` (e.g.
+  `ai-melee-v0.11`) to build and publish the Windows zip and the Linux tarball that `install.sh`
+  (the `curl | sh` line) downloads. Both carry their own Python (`bundle_python.sh`). The release text is
   `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.10 are published.
 
 ## Where we left off (2026-11-23)
