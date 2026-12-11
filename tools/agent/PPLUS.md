@@ -329,3 +329,11 @@ against the fighter's total jumps (P+'s grab code reads it at `[fighter+0xD0]+0x
   separate smash charge statuses folded into Melee's smash.
 - Jump_Count's exact behaviour (when it resets, what a walk-off does), the shield work float's
   address, and the stick calibration: the live link's.
+
+### 3. slippi-ai plays P+
+
+Nothing yet.
+
+### 4. Fine-tune and Gomi's Falco
+
+Nothing yet.
