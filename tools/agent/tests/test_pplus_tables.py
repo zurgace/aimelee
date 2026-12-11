@@ -125,5 +125,17 @@ class LibmeleeTest(unittest.TestCase):
             self.assertEqual(top, stages.top_platform_position(s)[0])
 
 
+class PlayerTest(unittest.TestCase):
+    def test_mapped_and_rest(self):
+        ident = (1.0, 0.0, 1.0, 0.0)
+        p = t.melee_player(0x06, 0, 0, t.GROUND, 10.0, 0.0, -1.0, 12.5, 60.0, 0, 1, 2, ident)
+        self.assertEqual((p["character"], p["x"], p["facing"], p["on_ground"]), (t.FOX, 10.0, False, True))
+        self.assertEqual((p["jumps_left"], p["shield_strength"], p["percent"]), (1, 60.0, 12.5))
+        self.assertIsNotNone(t.melee_action(0x06, 0, 0, t.GROUND))
+        # A status the tables don't cover reads as the rest pose of its situation.
+        p = t.melee_player(0x06, 0xFFFF, 0xFFFF, t.AIR, 0.0, 30.0, 1.0, 0.0, 60.0, 0, 2, 2, (1.0, 0, 1.0, 5.0))
+        self.assertEqual((p["action"], p["y"], p["jumps_left"]), (29, 35.0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

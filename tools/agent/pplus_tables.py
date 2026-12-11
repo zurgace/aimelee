@@ -390,3 +390,25 @@ def jumps_left(jumps_used, total_jumps):
     Jump_Count (jumps used, the ground jump included) and the fighter's total jumps (P+'s grab code
     reads it at [fighter + 0xD0] + 0x3B0). Both P+ values are read live by pplus_state.py."""
     return max(0, total_jumps - jumps_used)
+
+
+# --- One fighter -----------------------------------------------------------------------------------
+
+# shortcut: an unmapped state is read as the Melee rest pose of its situation (an opponent's
+# Brawl-only special looks idle or falling); upgrade if fine-tuning shows it matters.
+REST = {GROUND: 14, AIR: 29, 1: 253}  # STANDING, FALLING, EDGE_HANGING
+
+
+def melee_player(ft_kind, status, motion, situation, x, y, facing, damage, shield, invulnerable,
+                 jumps_used, total_jumps, transform):
+    """A P+ fighter as slippi-ai's Melee player fields. Live play and the replay dataset both use
+    this one mapping, so training sees what play sees. `transform` is stage_transform's third item."""
+    action = melee_action(ft_kind, status, motion, situation)
+    mx, my = to_melee_xy(transform, x, y)
+    return {
+        "character": CHARACTERS[ft_kind][0],
+        "action": REST.get(situation, REST[AIR]) if action is None else action,
+        "x": mx, "y": my, "percent": damage, "facing": facing > 0,
+        "on_ground": situation == GROUND, "invulnerable": bool(invulnerable),
+        "jumps_left": jumps_left(jumps_used, total_jumps), "shield_strength": shield_to_melee(shield),
+    }
