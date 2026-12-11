@@ -213,5 +213,22 @@ class GameTest(unittest.TestCase):
         self.assertFalse(g.items.item_0.exists.any())
 
 
+    @unittest.skipUnless(importlib.util.find_spec("slippi_ai"), "needs slippi-ai's environment")
+    def test_randall_as_live_play_parses_it(self):
+        import melee
+        from slippi_ai import types
+
+        n = 4
+        half = np.full(n, 0.5, np.float32)
+        p = {k: np.zeros(n, t) for k, t in D.DTYPES.items()}
+        p["controller"] = {"main": (half, half), "c": (half, half), "shoulder": np.zeros(n, np.float32),
+                           "buttons": {b: np.zeros(n, bool) for b in ("A", "B", "X", "Y", "Z", "L", "R", "D_UP")}}
+        for stage, expect in ((T.YOSHIS_STORY, True), (T.BATTLEFIELD, False)):
+            g = types.game_array_to_nt(D.to_arrow(np.full(n, stage, np.uint8), p, p))
+            for i in range(n):
+                h, xl, xr = melee.randall_position(D.FIRST_FRAME + i) if expect else (0.0, 0.0, 0.0)
+                self.assertAlmostEqual(float(g.randall.y[i]), h, places=4)
+                self.assertAlmostEqual(float(g.randall.x[i]), (xl + xr) / 2, places=4)
+
 if __name__ == "__main__":
     unittest.main()

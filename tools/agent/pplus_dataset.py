@@ -12,7 +12,8 @@ unchanged. PPLUS.md "4. Fine-tune and Gomi's Falco" has the choices and what was
 - Controllers: the raw pad, inverted through pplus_link.melee_stick / melee_trigger (live play's
   Melee -> P+ calibration), into slippi-ai's units.
 - Shield, jumps used, intangibility: not in the replay's blocks, so derived from the status sequence.
-- Items, Randall, Fountain's platforms, Nana: neutral (zeros).
+- Randall: from the frame on Yoshi's Story, as live play's parser computes it.
+- Items, Fountain's platforms, Nana: neutral (zeros).
 
     python3 pplus_dataset.py ~/"Brawl Online"                  # every replay builds? a summary
     slippi-env/bin/python pplus_dataset.py ~/"Brawl Online" --out DIR   # writes DIR/Parsed, DIR/rows.json
@@ -97,6 +98,7 @@ SHIELD_DRAIN = 0.27         # a frame while guarding, measured live (PPLUS.md "1
 SHIELD_REGEN = 0.07
 SHIELD_AFTER_BREAK = 30.0
 ALL_JUMPS = 99              # jumps used once helpless: none left, whatever the fighter's total
+FIRST_FRAME = -123  # a replay's frame 0 as live play numbers it (pplus_agent.FIRST_FRAME)
 # Total jumps per ftKind; 2 for the rest. Lower bounds: the most seen in one airtime in the owner's
 # replays (Meta Knight and Pit jump again through FLY). The live link reads the real ones.
 TOTAL_JUMPS = {0x16: 3, 0x17: 3}
@@ -276,9 +278,16 @@ def to_arrow(stage, p0, p1):
             main_stick=types.Stick(*c["main"]), c_stick=types.Stick(*c["c"]), shoulder=c["shoulder"],
             buttons=types.Buttons(**c["buttons"])), nana=utils.map_nt(zeros, types.reify_tuple_type(types.Nana)))
 
-    # Neutral, as live play gives them: no Randall, Fountain's platforms at 0, no items.
-    g = types.Game(p0=one(p0), p1=one(p1), stage=stage,
-                   randall=types.Randall(x=zeros(np.float32), y=zeros(np.float32)),
+    # As live play gives them: Randall from the frame on Yoshi's Story (slippi_db.parse_libmelee's
+    # rule, which live play goes through; frames numbered from Melee's -123 as pplus_agent does),
+    # Fountain's platforms at 0, no items.
+    rx, ry = zeros(np.float32), zeros(np.float32)
+    if n and stage[0] == pplus_tables.YOSHIS_STORY:
+        import melee
+
+        hlr = np.array([melee.randall_position(f) for f in range(FIRST_FRAME, FIRST_FRAME + n)], np.float32)
+        rx, ry = (hlr[:, 1] + hlr[:, 2]) / 2, hlr[:, 0]
+    g = types.Game(p0=one(p0), p1=one(p1), stage=stage, randall=types.Randall(x=rx, y=ry),
                    fod_platforms=types.FoDPlatforms(left=zeros(np.float32), right=zeros(np.float32)),
                    items=utils.map_nt(zeros, types.reify_tuple_type(types.Items)))
     arr = types.array_from_nt(g)
