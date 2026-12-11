@@ -95,7 +95,7 @@ def store_options(settings, opts):
 def play_args(opts):
     """play.py's command-line arguments for the launcher's choices."""
     if opts.get("game") == "pplus":  # its own disc and Dolphin come from Brawl Online's launcher
-        return ["--game", "pplus", "--character", opts["pplus_character"]]
+        return ["--game", "pplus", "--character", opts["pplus_character"]] + (["--gomi"] if opts["gomi"] else [])
     args = ["--brain", opts["brain"],
             "--p2-pick", "on" if opts["p2_pick"] else "off",
             "--random-stages", "legal" if opts["legal_stages"] else "all"]
@@ -687,12 +687,11 @@ class Launcher:
         state = "disabled" if self.gomi.get() or self.game.get() == "pplus" else "!disabled"
         for button in self.brain_buttons:
             button.state([state])
+        self.pplus_box.state(["!disabled" if self.game.get() == "pplus" and not self.gomi.get() else "disabled"])
 
     def game_changed(self):
-        """Project+ is the newer Phillip's alone, on Brawl Online's disc: Melee's choices don't apply."""
-        pplus = self.game.get() == "pplus"
-        self.gomi_button.state(["disabled" if pplus else "!disabled"])
-        self.pplus_box.state(["!disabled" if pplus else "disabled"])
+        """Project+ is the newer Phillip's, or Gomi's Falco network, on Brawl Online's disc: Melee's
+        other choices don't apply, and Gomi plays Falco there."""
         self.gomi_changed()
 
     def offer_tidy_up(self):

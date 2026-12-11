@@ -6,6 +6,7 @@ names it phillip-master). A checkout has build/melee and ../phillip. Runs
 play.py's helpers from a copy of the tools placed in each layout.
 """
 
+import argparse
 import contextlib
 import hashlib
 import io
@@ -204,6 +205,28 @@ class ProjectPlusTest(unittest.TestCase):
         self.assertEqual(cmd[3:], ["--model", "/w/medium-v2", "--character", "fox"])
         self.assertEqual(set(play.PPLUS_CHARACTERS), {*pplus_agent.AI_CHARACTERS, "random"})
 
+
+    def test_the_trained_p_plus_models_play_first(self):
+        sys.path.insert(0, str(AGENT))
+        import play
+
+        def args(**kw):
+            return argparse.Namespace(**{"slippi_model": None, "gomi": False, "character": None, **kw})
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(play, "ensure_slippi_model",
+                                                                     lambda m: Path(m or "medium-v2")):
+            env, gomi = {"GOMI_DIR": tmp}, Path(tmp)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(play.pplus_model(args(gomi=True), env), (Path("medium-v2"), "random"))
+                (gomi / "pplus").mkdir()
+                (gomi / "pplus" / "model").write_bytes(b"x")
+                self.assertEqual(play.pplus_model(args(character="fox"), env), (gomi / "pplus" / "model", "fox"))
+                self.assertEqual(play.pplus_model(args(gomi=True), env), (gomi / "pplus" / "model", "random"))
+                (gomi / "falco-pplus").mkdir()
+                (gomi / "falco-pplus" / "model").write_bytes(b"x")
+                self.assertEqual(play.pplus_model(args(gomi=True, character="fox"), env),
+                                 (gomi / "falco-pplus" / "model", "falco"))
+                self.assertEqual(play.pplus_model(args(gomi=True, slippi_model="/m/x"), env), (Path("/m/x"), "random"))
 
 class SlippiRequirementsTest(unittest.TestCase):
     def test_nothing_that_needs_git(self):

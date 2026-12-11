@@ -439,16 +439,35 @@ def pplus_command(python, model, character):
     return [str(python), "-u", str(HERE / "pplus_agent.py"), "--model", str(model), "--character", character]
 
 
+def pplus_model(args, environ=os.environ):
+    """(model, fighter) for Project+: --slippi-model if given; with --gomi, her Falco trained on the
+    user's P+ replays (pplus_train.py --falco); else the P+ network trained on P+ replays
+    (pplus_train.py); else medium-v2."""
+    character = args.character or "random"
+    if not args.slippi_model:
+        gomi = Path(environ.get("GOMI_DIR") or HERE / "gomi")
+        falco, base = gomi / "falco-pplus" / "model", gomi / "pplus" / "model"
+        if args.gomi and falco.is_file():
+            print("play: Gomi plays Falco with the network trained on your P+ replays", flush=True)
+            return falco, "falco"
+        if args.gomi:
+            print("play: Gomi's P+ Falco isn't trained yet (pplus_train.py --falco): the newer Phillip plays",
+                  flush=True)
+        if base.is_file():
+            return base, character
+    return ensure_slippi_model(args.slippi_model), character
+
+
 def play_pplus(args):
     """Project+ (PPLUS.md): the agent owns the game there, so play.py only runs it, and stops it
     (which closes Dolphin) on Ctrl+C or the launcher's Quit."""
     if WINDOWS:
         fail("Project+ needs Dolphin's MemoryWatcher, which Windows builds of Dolphin lack: Linux only for now")
     slippi = ensure_slippi_env()
-    model = ensure_slippi_model(args.slippi_model) if slippi else None
+    model, character = pplus_model(args) if slippi else (None, None)
     if model is None:
         fail("Project+ is played by the newer Phillip (slippi-ai), which is not available (see above)")
-    proc = subprocess.Popen(pplus_command(slippi, model, args.character or "random"))
+    proc = subprocess.Popen(pplus_command(slippi, model, character))
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: proc.terminate())
     return proc.wait()
