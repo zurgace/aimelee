@@ -87,7 +87,158 @@ Rules for all of them:
 
 ### 1. Live link
 
-Nothing yet.
+All checked live on 2026-12-11 on the owner's CachyOS machine. The setup:
+
+- Brawl Online's Dolphin v0.2.42 (Linux), P+ v3.2.1 (from `netplay/pplus/pplus.json`), an NTSC-U
+  Rev 2 disc (RSBE01).
+- `python3 tools/agent/check_pplus.py` passed 16 of 16, twice, with identical results.
+- `pplus_dump.py --match` prints the state live.
+
+**Boot** (`pplus_link.py`)
+
+- The command: `-u <throwaway user> -b -e "<P+ Netplay Launcher .dol>"` plus `-C` overrides:
+  - the disc and the card;
+  - SD sync off;
+  - port 2 a Standard Controller (`SIDevice1=6`), ports 3-4 none;
+  - replays, streaming and analytics off;
+  - offline input delay 0;
+  - `--harness-port`.
+- Boot reaches the character select with no input. The harness answers protocol 1.
+- The user folder copies the launcher's Config and Wii NAND but not `Online`. The card is a reflink
+  on btrfs (a copy elsewhere).
+- GCPad1 stays the player's own mapping. GCPad2-4 are bound to nothing, so only the harness drives
+  them.
+- **Crash fix:** Dolphin crashed at start in NVIDIA's EGL (`libnvidia-egl-wayland2`) when it
+  inherited `EGL_PLATFORM=wayland` from the desktop app. `Link` drops that variable.
+
+**Reading**
+
+- A harness `read_mem` costs about 16 ms whatever its size (4 B to 64 KB). Dolphin's CPU-thread
+  guard waits on the GPU thread. Back-to-back reads drop the game to 5.5 fps. Pausing, VSync,
+  batching and single core don't help.
+- So the per-frame state comes from Dolphin's **MemoryWatcher** instead (`pplus_state.py`):
+  - Pointer chains in `User/MemoryWatcher/Locations.txt` are read at each frame's end. The changed
+    values arrive as one datagram on a Unix socket, exactly one per frame (1,500 in 25 s).
+  - The socket must be bound before boot: a value is sent only when it changes.
+  - It must be drained all the time, because Dolphin's send blocks when the queue is full.
+  - `read_mem` is left for one-off reads (the CSS roster, the stage tables).
+  - **Windows gap:** Dolphin builds MemoryWatcher only on Linux and macOS. On Windows the reads
+    need another route.
+
+**Addresses** (P+ v3.2.1, Rev 2; the Rev 1 / v3.2 map in Brawl Online's docs held for everything
+it lists)
+
+- **Fighters.**
+  - `[0x80624780]` = entries, stride 0x244, 4 used.
+  - An unused entry reads 0xCCCCCCCC: its player number +0x58 ≥ 4.
+  - Entry fields:
+    - +0x08: the active instance in byte +0x0A;
+    - +0x28: ftOwner*, which points to data with damage f32 +0x24 and stocks +0x34;
+    - +0x34 + 8·instance: Fighter*;
+    - +0x58: port;
+    - +0x5C: gmCharacterKind (Fox 7, Falco 0x15).
+- **Fighter.**
+  - +0x110: ftKind (Fox 6, Falco 0x13).
+  - +0x60 → +0xD8: the module enumeration:
+    - **+0x08 motion:** kind +0x58, frame f32 +0x40.
+    - **+0x0C posture:** x +0x0C, y +0x10, the previous x/y +0x18/+0x1C (speed = difference),
+      facing f32 +0x40 (±1).
+    - **+0x14 situation:** +0x2C is 0 on the ground, 2 in the air, 5 dead. 1 (cliff) was not seen.
+    - **+0x1C collision hit:** +0x6A0 is 0 normally, 2 during a spot dodge's intangibility,
+      3 while dead and on the respawn platform.
+    - **+0x64 work manage:** +0x20 instance work; its ints* +0x0C [1] is jumps used (0/1/2); its
+      floats* +0x14 [3] is the shield (60.0 full; it drains about 0.27 a frame held and
+      regenerates).
+    - **+0x70 status:** the action (status kind) at +0x34.
+    - **+0x5C:** the processed main stick, x f32 at +0x38 and y at +0x3C (used for the
+      calibration).
+- **Scene:** the first 8 bytes of `[[[0x805A0060]+4]+0]` name it: `scSelctC` (CSS), `scSelSta`
+  (SSS), `scMelee` (match), then `scMemory` after the match.
+- **Match:** `[scMelee+0x54]`, with started u8 +0xDF, game set u8 +0x74 and frames elapsed +0xE4.
+  At an 8-minute time-out, game set went to 1 at frame 28,800.
+- **Stage:** `[[0x805A00E0]+8]+0x1A` u16 (Battlefield 1, FD 2). The Battlefield spawns are
+  (±38.8, 27.21) on the side platforms, and the sides vary between runs.
+- **Action ids seen:**
+
+  | Id | Action |
+  |---|---|
+  | 0 | wait |
+  | 3 | dash |
+  | 4 | run |
+  | 10 | jump squat (5 frames, Falco) |
+  | 11 | jump |
+  | 12 | aerial jump |
+  | 14 | fall |
+  | 22 | landing |
+  | 25 | Landing_Fall_Special (wavedash) |
+  | 26, 27, 28 | guard on, guard, guard off |
+  | 30 | spot dodge |
+  | 31 | roll |
+  | 33 | air dodge |
+  | 36 | jab |
+  | 68 | damaged (light) |
+  | 124 | run brake |
+  | 190 | respawn platform |
+  | 267 | dead |
+
+- **Checked against the game:**
+  - A Fox jab put Falco from 0 to 4%.
+  - Running off the stage cost a stock; damage went back to 0.
+  - A HUD screenshot matched the decoded stocks, percents and positions.
+
+**Menus** (`pplus_menu.py`, closed loop on watched values; character select to GO in about 12 s)
+
+- **CSS player areas:** `[[[[0x805A0060]+4]+0x400]+0x44+4p]`. Fields:
+  - kind +0x1B4 (1 human);
+  - the hand +0x1A8 (x f32 +0x90, y +0x94, target +0x80: 7 over the grid);
+  - the character under it +0x1B8 (0x28 none);
+  - the token bytes +0x1F8 (in hand, flying).
+- **CSS layout:** the icon order is at 0x80680DE0 (43 bytes, 0xFF after). The rows alternate 9 and
+  8 icons, 6.3 apart, from y 13, 3.25 apart.
+- **SSS:**
+  - The task is `[[[0x805A0060]+4]+0x3AC]`.
+  - Its cursor `[task+0x200]` has x +0x3C and y +0x40.
+  - The hovered item is +0x244 (page position + 2), and taken is +0x224.
+  - Page tables are at 0x8042C524 (count + slots, stride 0x28), with slot → kind at
+    0x8042C5EC + 2·slot.
+  - Icons: rows of 7, 6.4 apart from x −18.8, rows 5.05 apart from y −5.
+- A on each port joins it. Start on port 1 opens the SSS. A on a stage starts.
+
+**Calibration** (`pplus_link.melee_stick` / `melee_trigger`)
+
+- **Main stick:** P+'s value is (raw − 128) × 0.010325.
+  - 0 for |offset| ≤ 27, and ±1.0 from 97.
+  - The vector is clamped to length 99, so a diagonal caps at 0.7227 per axis from (72, 72).
+  - x and y behave the same.
+  - Melee's value is m/80 with nothing below 23.
+  - For each Melee m (0..80) the closest P+ offset is: 0 below 23, then 28, 29, 30, 31, 33 … 96, 97.
+    `melee_stick` computes it; the test holds the measured table. Max error is 0.005.
+- **C-stick:** a one-frame full tilt on the frame it crosses offset 52 (50 does nothing), as a smash
+  input. So the same table carries over.
+- **Triggers:** analog L or R alone shields from raw 45 (44 does not, on either). How deep they are
+  pressed changes nothing: the drain is the same at 50, 255 and digital R, so there is no light
+  shield. slippi-ai's shoulder is 0 or 43..140, and `melee_trigger` makes any 43+ at least 45.
+
+**Timing**
+
+- **Input latency:** a `pad_set` sent right after frame F's datagram shows in frame F+2's. That
+  held for dash, jump squat, shield and jab.
+- **Per-frame round trip** (decode + `pad_set` answered): p50 0.34 ms, p99 0.64-0.72 ms (two runs
+  of 295 frames, none skipped). An earlier run: p50 0.32 ms, p99 0.57 ms over 264 frames.
+- `frame_advance` costs about 2.5 ms a call; the check runs free instead.
+
+**Still unknown**
+
+- **Jumps left:** only jumps used is read. The maximum per character (Jigglypuff, Kirby, Meta
+  Knight) is not found yet.
+- **Cliff:** situation 1 was not seen.
+- **Respawn:** after a timed-out respawn platform the fighter was not invulnerable. A platform left
+  early was not tried.
+- **Projectiles:** not read.
+- **Zelda/Sheik and Nana:** instance switching and Nana are untested.
+- **Windows:** live state there needs something other than MemoryWatcher (see above).
+- **P1 by a human:** not yet tried. The harness's `pad_clear` hands port 1 back to the player's
+  controller, and the check notes whether P1 moved.
 
 ### 2. Replays and tables
 
