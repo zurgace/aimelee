@@ -1,9 +1,11 @@
-name: AI-Melee Windows release
+name: AI-Melee release
 
-# Builds the Windows x86-64 game exactly as the Build workflow's windows job
-# does, adds the Python agent (tools/agent/package_windows_agent.sh) and, for
-# an ai-melee-v* tag, publishes AI-Melee-Windows-x86_64.zip as a GitHub
-# Release. A manual run with release_tag set does the same, creating that tag
+# Builds the Windows and Linux x86-64 games exactly as the Build workflow's
+# windows and linux jobs do, adds the Python agent and a Python of its own
+# (tools/agent/package_windows_agent.sh, package_linux_agent.sh) and, for an
+# ai-melee-v* tag, publishes AI-Melee-Windows-x86_64.zip and
+# AI-Melee-Linux-x86_64.tar.gz (what install.sh downloads) as a GitHub Release.
+# A manual run with release_tag set does the same, creating that tag
 # on the commit it built. Separate from Build because that workflow's release job needs every
 # platform, including signing secrets this fork does not have; the tag prefix
 # keeps it from matching Build's v* tags.
@@ -38,7 +40,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build cmake zip unzip cabextract curl mingw-w64 python3-numpy
+            ninja-build cmake zip unzip cabextract curl mingw-w64 python3-numpy python3-pip
           # aurora's C++20 code needs std::thread, which only the POSIX
           # threading model provides; Ubuntu defaults some links to win32.
           sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
@@ -61,9 +63,41 @@ jobs:
           path: dist/AI-Melee-Windows-x86_64.zip
           if-no-files-found: error
 
+  linux:
+    name: Linux (x86_64) + agent
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          # The Build workflow's linux job's packages (SDL3 is built from source).
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ninja-build cmake pkg-config \
+            libssl-dev libcurl4-openssl-dev zip file desktop-file-utils \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxfixes-dev libxss-dev libxkbcommon-dev libxtst-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev \
+            libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libgbm-dev \
+            libusb-1.0-0-dev python3-pip
+
+      - name: Build and package the game
+        run: tools/package_linux.sh
+
+      - name: Add the agent
+        run: tools/agent/package_linux_agent.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ai-melee-linux-x86_64
+          path: dist/AI-Melee-Linux-x86_64.tar.gz
+          if-no-files-found: error
+
   release:
     name: Publish release
-    needs: [windows]
+    needs: [windows, linux]
     if: startsWith(github.ref, 'refs/tags/ai-melee-v') || startsWith(inputs.release_tag, 'ai-melee-v')
     runs-on: ubuntu-24.04
     permissions:
@@ -73,7 +107,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ai-melee-windows-x86_64
+          pattern: ai-melee-*-x86_64
+          merge-multiple: true
           path: artifacts
 
       - name: Publish
@@ -83,10 +118,10 @@ jobs:
         run: |
           ls -lh artifacts
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" artifacts/*.zip --clobber
+            gh release upload "${TAG}" artifacts/* --clobber
           else
             gh release create "${TAG}" --target "${GITHUB_SHA}" \
               --title "AI-Melee ${TAG#ai-melee-}" \
               --notes-file tools/agent/RELEASE_NOTES.md \
-              artifacts/*.zip
+              artifacts/*
           fi
