@@ -340,6 +340,11 @@ def smoke(session, args, report):
     report.check("a second match: the AI steps again", len(again.steps) > 200, again.line())
 
 
+def stop(*_):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)  # a second TERM (the process group's) mustn't cut the cleanup short
+    sys.exit(0)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     pplus_link.add_args(ap)
@@ -361,7 +366,7 @@ def main(argv=None):
 
     import slippi_agent
 
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # play.py's stop: close Dolphin on the way out
+    signal.signal(signal.SIGTERM, stop)  # play.py's stop: close Dolphin on the way out
     brain = slippi_agent.SlippiBrain(args.model, async_inference=True)
     took = brain.prepare(args.port)
     say(f"model {args.model.name} ready (warm-up {took:.1f} s); the AI plays {args.character.title()} on P{args.port}")
