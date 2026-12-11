@@ -130,8 +130,8 @@ class DeriveTest(unittest.TestCase):
             + [(0xBD, a, 0)]
         shield, _, _ = self.run_(seq)
         self.assertEqual(shield[0], 60.0)
-        self.assertAlmostEqual(shield[10], 60 - 10 * 0.27, places=5)
-        self.assertAlmostEqual(shield[12], 60 - 10 * 0.27 + 2 * 0.07, places=5)
+        self.assertAlmostEqual(shield[10], 60 - 10 * D.SHIELD_DRAIN, places=5)
+        self.assertAlmostEqual(shield[12], 60 - 10 * D.SHIELD_DRAIN + 2 * 0.07, places=5)
         self.assertEqual(shield[13:16], [0.0, 30.0, 60.0])    # broken, back at 30, full after a KO
 
     def test_jumps_used(self):
@@ -139,7 +139,7 @@ class DeriveTest(unittest.TestCase):
         seq = [(0, g, 0), (0x0A, g, 0), (0x0B, a, 0), (0x0B, a, 1), (0x0C, a, 0), (0x0C, a, 1), (0x16, g, 0),
                (0x0E, a, 0), (0x75, ledge, 0), (0x10, a, 0), (0x0D, a, 0), (0x0D, a, 3), (0x0D, a, 0)]
         _, used, _ = self.run_(seq)
-        self.assertEqual(used[:9], [0, 0, 1, 1, 2, 2, 0, 1, 1])   # jump, aerial, land, walk off, ledge
+        self.assertEqual(used[:9], [0, 0, 1, 1, 2, 2, 0, 1, 0])   # jump, aerial, land, walk off, ledge (0: live)
         self.assertEqual(used[9], D.ALL_JUMPS)                    # helpless
         self.assertEqual(T.jumps_left(used[9], 2), 0)
         _, used, _ = self.run_([(0, g, 0), (0x0B, a, 0), (0x0D, a, 0), (0x0D, a, 5), (0x0D, a, 0)])
@@ -151,6 +151,10 @@ class DeriveTest(unittest.TestCase):
         _, _, inv = self.run_(seq)
         self.assertEqual([f + 1 for f in range(20) if inv[f]], list(range(2, 16)))   # spot dodge 2-15
         self.assertEqual(inv[20:], [True, True, False])
+        # Measured live: a getup's first 22 frames, and every dead or standby frame (hit status 3).
+        _, _, inv = self.run_([(0x51, g, f) for f in range(29)] + [(0xBD, 5, 0), (0x10B, 5, 0)])
+        self.assertEqual([f + 1 for f in range(29) if inv[f]], list(range(1, 23)))
+        self.assertEqual(inv[29:], [True, True])
 
 
 class GameTest(unittest.TestCase):
@@ -176,7 +180,7 @@ class GameTest(unittest.TestCase):
         self.assertFalse(p2["facing"][0])
         self.assertEqual(p1["action"][0], 14)                     # Wait -> STANDING
         self.assertEqual(p2["action"][0], 179)                    # Guard -> SHIELD
-        self.assertAlmostEqual(float(p2["shield_strength"][9]), 60 - 10 * 0.27, places=4)
+        self.assertAlmostEqual(float(p2["shield_strength"][9]), 60 - 10 * D.SHIELD_DRAIN, places=4)
         self.assertEqual(p1["jumps_left"][0], 2)
         self.assertEqual(p1["controller"]["main"][0][0], 1.0)
         self.assertEqual(p1["controller"]["shoulder"][0], 1.0)

@@ -88,14 +88,16 @@ SHIELD_BREAK = set(range(0x56, 0x5C))       # Shield_Break_Fly .. FuraFura_End
 RESPAWN = {0xBD, 0xBE, 0x10B}               # Dead, Rebirth, Standby
 JUMP_AERIAL, FLY = 0x0C, 0x0D               # FLY: Meta Knight's and Pit's further jumps (seen in the replays)
 FALL_SPECIAL = 0x10
-REBIRTH = 0xBE
 CLIFF_CATCH = {0x73, 0x74}
 # Melee's usual intangible frames (1-based; the motion frame is 0 on a status's first frame).
 # shortcut: Melee's windows for every fighter, not P+'s own; upgrade from live hit_status if it matters.
-DODGES = {0x1E: (2, 15), 0x1F: (4, 19), 0x20: (4, 19), 0x21: (4, 29)}
-SHIELD_DRAIN = 0.27         # a frame while guarding, measured live (PPLUS.md "1. Live link")
-# shortcut: Melee's regeneration and post-break values, not measured in P+; the live link can.
-SHIELD_REGEN = 0.07
+DODGES = {0x1E: (2, 15), 0x1F: (4, 19), 0x20: (4, 19), 0x21: (4, 29),
+          # Measured live (a traced match): Down_Stand and Cliff_Attack, 1-22. shortcut: one motion of
+          # each was seen; the other getup and ledge-attack motions get the same window.
+          0x51: (1, 22), 0x76: (1, 22)}
+SHIELD_DRAIN = 0.28         # a frame while guarding, measured live (308 frames of a traced match)
+SHIELD_REGEN = 0.07         # a frame otherwise: Melee's, and P+'s live (1,294 frames of a traced match)
+# shortcut: Melee's post-break value, not measured in P+; a traced shield break would settle it.
 SHIELD_AFTER_BREAK = 30.0
 ALL_JUMPS = 99              # jumps used once helpless: none left, whatever the fighter's total
 FIRST_FRAME = -123  # a replay's frame 0 as live play numbers it (pplus_agent.FIRST_FRAME)
@@ -108,7 +110,7 @@ def derive(status, situation, motion_frame):
     """(shield, jumps used, intangible) per frame from the status sequence, by Melee's rules where
     P+'s aren't known: the shield drains while up and regenerates otherwise, breaks to 0 and comes
     back at 30, and is full again after a KO; jumps used are 0 on the ground, 1 on leaving it (a jump
-    or not) and on the ledge, one more per aerial jump, all once helpless."""
+    or not), 0 again on the ledge, one more per aerial jump, all once helpless."""
     shield, used, intangible = [], [], []
     hp, jumps, broken = pplus_tables.PPLUS_SHIELD_MAX, 0, False
     prev_s, prev_sit, prev_f = None, pplus_tables.GROUND, 0.0
@@ -126,7 +128,7 @@ def derive(status, situation, motion_frame):
         if sit == pplus_tables.GROUND:
             jumps = 0
         elif sit != pplus_tables.AIR:
-            jumps = 1                       # the ledge: Melee's catch is an air state, ground jump spent
+            jumps = 0                       # the ledge, or dead: P+ reads 0 there (live)
         elif s == FALL_SPECIAL:
             jumps = ALL_JUMPS
         else:
@@ -135,7 +137,7 @@ def derive(status, situation, motion_frame):
             if s in (JUMP_AERIAL, FLY) and (s != prev_s or f < prev_f):
                 jumps += 1
         window = DODGES.get(s)
-        intangible.append(s == REBIRTH or s in CLIFF_CATCH or bool(window and window[0] <= f + 1 <= window[1]))
+        intangible.append(s in RESPAWN or s in CLIFF_CATCH or bool(window and window[0] <= f + 1 <= window[1]))
         shield.append(hp)
         used.append(jumps)
         prev_s, prev_sit, prev_f = s, sit, f
