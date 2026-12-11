@@ -22,6 +22,7 @@ it prints a PASS/FAIL report with the step latency and frames missed. Linux and 
 """
 
 import argparse
+import json
 import os
 import random
 import signal
@@ -117,8 +118,9 @@ class Stats:
 class Session:
     """The AI on one P+ port, through the menus and the matches."""
 
-    def __init__(self, brain, link, port, css_id, log=say):
+    def __init__(self, brain, link, port, css_id, log=say, trace=None):
         self.brain, self.link, self.port, self.css_id, self.log = brain, link, port, css_id, log
+        self.trace = trace  # a text file: one JSON line a step (P+ fighters, the Melee view, the pad)
         self.h, self.w = link.h, link.watch
         self.menu = pplus_menu.Menu(link.h, link.watch)
         self.roster = None
@@ -222,8 +224,14 @@ class Session:
             if last is not None:
                 stats.missed += st.frame - last - 1
             last = st.frame
-            pad = self.brain.step(game_state(st, FIRST_FRAME + st.frame - start, setup[0], setup[2]))
+            gs = game_state(st, FIRST_FRAME + st.frame - start, setup[0], setup[2])
+            pad = self.brain.step(gs)
             self.h.call("pad_set", **pad_set_args(self.port, pad))
+            if self.trace is not None:
+                self.trace.write(json.dumps({
+                    "frame": gs.frame, "ms": round((time.perf_counter() - t0) * 1e3, 2), "pad": pad_set_args(self.port, pad),
+                    "pplus": [f._asdict() for f in st.fighters],
+                    "melee": {p: melee_fields(f, setup[2]) for p, f in ((f.port + 1, f) for f in st.fighters)}}) + "\n")
             stats.steps.append((time.perf_counter() - t0) * 1e3)
             stats.actions[melee_fields(me, setup[2])["action"]] += 1
             for f in st.fighters:
@@ -343,6 +351,7 @@ def main(argv=None):
     ap.add_argument("--opponent", choices=list(AI_CHARACTERS), default="fox", help="--smoke: P1's character")
     ap.add_argument("--stage", choices=list(STAGES), default="fd", help="--smoke: the stage")
     ap.add_argument("--seconds", type=float, default=240, help="--smoke: the longest the first match runs")
+    ap.add_argument("--trace", type=Path, help="write each step (P+ state, what the AI saw, its pad) as JSON lines")
     args = ap.parse_args(argv)
     if pplus_link.WINDOWS:
         pplus_link.fail("P+ play reads Dolphin's MemoryWatcher, which Windows builds of Dolphin lack (PPLUS.md)")
@@ -359,7 +368,8 @@ def main(argv=None):
     report = harness.Report("P+: slippi-ai plays") if args.smoke else None
     try:
         with pplus_link.Link(inst, keep=args.keep, audio=not args.smoke) as link:
-            session = Session(brain, link, args.port - 1, AI_CHARACTERS[args.character][0])
+            trace = open(args.trace, "w", encoding="utf-8") if args.trace else None
+            session = Session(brain, link, args.port - 1, AI_CHARACTERS[args.character][0], trace=trace)
             if args.smoke:
                 try:
                     smoke(session, args, report)

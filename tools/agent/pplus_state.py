@@ -17,7 +17,7 @@ Addresses (NTSC-U Brawl, P+ v3.2.1; PPLUS.md "1. Live link" says what was checke
   Fighter         +0x110 ftKind; +0x60 accesser -> +0xD8 module enumeration:
                   +0x08 motion (kind +0x58, frame f32 +0x40), +0x0C posture (x, y +0x0C/+0x10,
                   previous +0x18/+0x1C, facing f32 +0x40), +0x14 situation (+0x2C: 0 ground,
-                  2 air, 5 dead; 1 cliff by Brawl's enum, not seen), +0x1C collision hit (+0x6A0:
+                  2 air, 5 dead; 1 on the ledge, seen live: jumps used back to 0 there), +0x1C collision hit (+0x6A0:
                   0 normal, 2 intangible in a spot dodge, 3 dead and on the respawn platform), +0x64 work manage (+0x20 instance work: ints* +0x0C, floats* +0x14;
                   int [1] jumps used, float [3] shield), +0x70 status (kind +0x34);
                   +0x60 accesser -> +0xD0 -> +0x3B0 total jumps (2 for Marth and Falco, checked live)
