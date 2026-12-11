@@ -75,6 +75,11 @@ Options:
                      verify_model.py --record replays it through Phillip)
   --tcp              use loopback TCP instead of a Unix socket (always on
                      Windows, whose Python has no Unix sockets)
+  --game pplus       Project+ instead: Brawl Online's Dolphin (its launcher
+                     installs it, with P+ and your Brawl disc) boots P+
+                     offline and the newer Phillip plays P2 (pplus_agent.py;
+                     Linux only for now). --character picks its fighter:
+                     falco, fox, marth or random (default)
 
 The game runs with MELEE_PREWARM=0 (melee-pc's background disc prewarm can
 crash the boot; see NOTES.md) unless you set MELEE_PREWARM yourself.
@@ -426,8 +431,34 @@ def agent_params(phillip, agent):
     return params
 
 
+PPLUS_CHARACTERS = ("falco", "fox", "marth", "random")  # pplus_agent.AI_CHARACTERS
+
+
+def pplus_command(python, model, character):
+    """pplus_agent.py in slippi-ai's Python: it boots P+ in Brawl Online's Dolphin and plays P2."""
+    return [str(python), "-u", str(HERE / "pplus_agent.py"), "--model", str(model), "--character", character]
+
+
+def play_pplus(args):
+    """Project+ (PPLUS.md): the agent owns the game there, so play.py only runs it, and stops it
+    (which closes Dolphin) on Ctrl+C or the launcher's Quit."""
+    if WINDOWS:
+        fail("Project+ needs Dolphin's MemoryWatcher, which Windows builds of Dolphin lack: Linux only for now")
+    slippi = ensure_slippi_env()
+    model = ensure_slippi_model(args.slippi_model) if slippi else None
+    if model is None:
+        fail("Project+ is played by the newer Phillip (slippi-ai), which is not available (see above)")
+    proc = subprocess.Popen(pplus_command(slippi, model, args.character or "random"))
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: proc.terminate())
+    return proc.wait()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--game", choices=["melee", "pplus"], default="melee",
+                    help="pplus: Project+ in Brawl Online's Dolphin, the newer Phillip on P2")
+    ap.add_argument("--character", choices=PPLUS_CHARACTERS, help="--game pplus: the AI's fighter")
     ap.add_argument("--iso", help="your NTSC-U 1.02 disc image")
     ap.add_argument("--melee", help="the game binary (found automatically)")
     ap.add_argument("--phillip", help="phillip checkout (found automatically)")
@@ -456,6 +487,8 @@ def main():
     ap.add_argument("--opponent", help="with --quick: the other port's character (Phillip name, "
                                        "default the agent's own)")
     args = ap.parse_args()
+    if args.game == "pplus":
+        sys.exit(play_pplus(args))
 
     try:
         import numpy  # noqa: F401

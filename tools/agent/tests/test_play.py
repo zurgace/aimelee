@@ -192,6 +192,19 @@ class SuperviseTest(unittest.TestCase):
         self.assertLess(took, 5, "stopped after the wrap-up time")
 
 
+class ProjectPlusTest(unittest.TestCase):
+    def test_the_agent_runs_in_slippi_ais_python(self):
+        sys.path.insert(0, str(AGENT))
+        import play
+        import pplus_agent
+
+        cmd = play.pplus_command("/env/bin/python", "/w/medium-v2", "fox")
+        self.assertEqual(cmd[0], "/env/bin/python")
+        self.assertEqual(Path(cmd[2]).name, "pplus_agent.py")
+        self.assertEqual(cmd[3:], ["--model", "/w/medium-v2", "--character", "fox"])
+        self.assertEqual(set(play.PPLUS_CHARACTERS), {*pplus_agent.AI_CHARACTERS, "random"})
+
+
 class SlippiRequirementsTest(unittest.TestCase):
     def test_nothing_that_needs_git(self):
         """A git+ requirement needs Git installed, which Windows doesn't come with: uv fails ("Git

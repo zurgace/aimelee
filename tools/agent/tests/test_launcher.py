@@ -28,14 +28,16 @@ class OptionsTest(unittest.TestCase):
             disc.write_bytes(b"")
             opts = launcher.load_options({}, environ={"MELEE_DISC": str(disc)})
             self.assertEqual(opts, {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False,
-                                    "box": False, "disc": str(disc), "replays": None})
+                                    "box": False, "game": "melee", "pplus_character": "random",
+                                    "disc": str(disc), "replays": None})
             self.assertEqual(launcher.play_args(opts), ["--iso", str(disc), "--brain", "auto",
                                                         "--p2-pick", "on", "--random-stages", "legal",
                                                         "--box-controller", "off"])
             opts.update(brain="classic", p2_pick=False, legal_stages=False)
             settings = launcher.store_options({"other": 1}, opts)
             self.assertEqual(settings["launcher"], {"brain": "classic", "p2_pick": False, "legal_stages": False,
-                                                 "gomi": False, "box": False})
+                                                 "gomi": False, "box": False, "game": "melee",
+                                                 "pplus_character": "random"})
             self.assertEqual(settings["disc"], str(disc.resolve()))  # the key play.py reads too
             again = launcher.load_options(settings, environ={})
             self.assertEqual(launcher.play_args(again)[2:], ["--brain", "classic", "--p2-pick", "off",
@@ -55,6 +57,14 @@ class OptionsTest(unittest.TestCase):
         self.assertIn("--gomi", launcher.play_args(opts))
         opts = launcher.load_options({"launcher": {"box": True}}, environ={})
         self.assertEqual(launcher.play_args(opts)[-2:], ["--box-controller", "on"])
+
+    def test_project_plus(self):
+        opts = launcher.load_options({"disc": __file__, "launcher": {"game": "pplus", "pplus_character": "marth",
+                                                                     "gomi": True}}, environ={})
+        self.assertEqual(launcher.play_args(opts), ["--game", "pplus", "--character", "marth"],
+                         "Brawl Online's disc, not Melee's; Gomihyu doesn't play P+")
+        opts = launcher.load_options({"launcher": {"game": "brawl", "pplus_character": "kirby"}}, environ={})
+        self.assertEqual((opts["game"], opts["pplus_character"]), ("melee", "random"))
 
     def test_missing_disc_and_bad_brain(self):
         opts = launcher.load_options({"disc": "/nonexistent.iso", "launcher": {"brain": "x"}}, environ={})
@@ -115,6 +125,23 @@ class StatusTest(unittest.TestCase):
                    ("match", "This match: Gomihyu doesn't play Peach (pick Mario, Fox or Falco for P2)"))
         self.check("[    1.950] agent: client connected (#1)",
                    ("ai", "AI ready: pick your characters and play"), brain="gomi")
+
+    def test_project_plus_lines(self):
+        for line, want in [
+            ("pplus: model medium-v2 ready (warm-up 2.2 s); the AI plays Falco on P2",
+             ("model", "The newer Phillip (medium-v2) plays Falco on P2")),
+            ("pplus: run folder /x/pplus-1 (card: reflink)",
+             ("game", "Project+ is starting in Brawl Online's Dolphin. Close its window to stop.")),
+            ("pplus: AI ready: pick your character on P1 and a stage, then play",
+             ("ai", "AI ready: pick your character on P1 and a stage, then play")),
+            ("pplus: Falco: slippi-ai plays P2 vs Captain Falcon on Final Destination",
+             ("match", "This match: the newer Phillip plays Falco (P2) vs Captain Falcon on Final Destination")),
+            ("pplus: match over: P2 2 stocks 40%, P1 0 stocks 120%; 9000 steps, 0 frames missed",
+             ("result", "Last match: P2 2 stocks 40%, P1 0 stocks 120%")),
+            ("pplus: no AI plays P+ fighter 0x2c; P2 stands still this match",
+             ("match", "no AI plays P+ fighter 0x2c; P2 stands still this match")),
+        ]:
+            self.check(line, want, "pplus")
 
     def test_noise_is_ignored(self):
         for line in ("agent: roster: Fox, Falco", "[    3.0] agent: driving port 2 from tick 812",
@@ -356,7 +383,11 @@ WINDOW_RUN = textwrap.dedent("""
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
     l = launcher.Launcher(tk, ttk, filedialog, messagebox, scrolledtext)
-    l.opts["disc"] = str(tmp / "GALE01.iso")
+    if mode == "play-nodisc":        # Project+: no Melee disc needed, none asked for
+        l.choose_disc = lambda: print("ASKED FOR A DISC", flush=True)
+        mode = "play"
+    else:
+        l.opts["disc"] = str(tmp / "GALE01.iso")
     if mode == "tmce-first":         # nothing set up: the two questions, answered
         l.ask_dolphin = lambda: str(tmp / "dolphin")
         l.ask_tmce_file = lambda: str(tmp / "TM-CE v1.0.xdelta")
@@ -501,6 +532,19 @@ class WindowTest(unittest.TestCase):
             self.assertIn("AI ready: pick your characters and play", r.stdout, r.stderr[-2000:])
             self.assertIn("OPTIONS_BACK 1", r.stdout)
             self.assertIn("model ready", (Path(tmp) / "ai-melee.log").read_text())
+
+    def test_play_project_plus(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "settings.json").write_text(json.dumps({"launcher": {"game": "pplus"}}))
+            (Path(tmp) / "fake_play.py").write_text(
+                "import json, sys\nprint('ARGS', json.dumps(sys.argv[1:]))\n"
+                "print('pplus: AI ready: pick your character on P1 and a stage, then play')\n")
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", WINDOW_RUN, str(AGENT), tmp, "play-nodisc"],
+                               capture_output=True, text=True, timeout=60)
+            log = (Path(tmp) / "ai-melee.log").read_text()
+            self.assertIn('ARGS ["--game", "pplus", "--character", "random"]', log, r.stderr[-2000:])
+            self.assertIn("AI ready: pick your character on P1 and a stage", r.stdout)
+            self.assertIn("OPTIONS_BACK 1", r.stdout)
 
     FAKE_TMCE = ("import json, sys, time\n"
                  "print('ARGS', json.dumps(sys.argv[1:]), flush=True)\n"

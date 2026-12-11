@@ -332,7 +332,188 @@ against the fighter's total jumps (P+'s grab code reads it at `[fighter+0xD0]+0x
 
 ### 3. slippi-ai plays P+
 
-Nothing yet.
+Worked on 2026-12-11, on the owner's CachyOS machine. Brawl Online updated itself that day: Dolphin
+v0.2.44 (session 1 had v0.2.42), still P+ v3.2.1 on an NTSC-U Rev 2 disc.
+
+**How it runs** (`pplus_agent.py`, in slippi-ai's Python)
+
+- **Boot and seats:**
+  - `pplus_link.Link` boots P+ offline.
+  - `pplus_menu` seats the AI on port 2: it joins, then places its token.
+  - The player has port 1 and picks their character and the stage.
+- **Each game frame** (a MemoryWatcher datagram):
+  - `pplus_state` decodes the state.
+  - `pplus_tables.melee_player` maps both fighters, with the stage's `stage_transform`.
+  - The result is a `melee.GameState` for `slippi_agent.SlippiBrain.step`, unchanged (async
+    inference, as in Melee).
+  - Its `FakeController` pad goes through `melee_stick` / `melee_trigger` to `pad_set`.
+  - One step a game frame. A paused game (the frame counter unchanged) holds the pad.
+  - Python's thread switch interval is 0.5 ms, not 5 (`sys.setswitchinterval`). Each socket call
+    hands the GIL to the model's inference thread and back. At 5 ms that wait was most of a step:
+    p50 5.7 ms, and 12% of frames missed.
+  - `--trace FILE` writes one JSON line a step: P+'s fighters, what the AI saw, its pad.
+- **Frame numbers:** the match's first frame with both fighters is Melee's -123, where the agent
+  resets. After that the frame follows P+'s game frame counter, so a missed frame shows as a gap.
+- **The AI's fighter:** Falco, Fox or Marth (`--character`, random by default).
+  - These three had their CSS id and ftKind checked live: CSS 0x13 / 0x07 / 0x11, ftKind 0x13 /
+    0x06 / 0x11.
+  - Another fighter on the AI's port stands still for the match, with a log line.
+  - So does the AI when the other port's P+ fighter has no Melee stand-in.
+- **What `slippi_db.parse_libmelee` reads, and where it comes from:**
+
+  | Field | From P+ |
+  |---|---|
+  | per player: percent, facing, x, y, action, character, jumps left, shield, on ground, invulnerable | `melee_player` |
+  | stage | the transform's Melee stage |
+  | items and projectiles | none: Falco's and Fox's lasers are invisible to the AI |
+  | Randall | computed from the frame, on Yoshi's Story only |
+  | Fountain's platforms | 0 |
+  | Nana | none |
+  | the controllers | neutral (medium-v2 embeds none) |
+
+  A stage `stage_transform` doesn't know is read as Battlefield, unscaled, with a log line.
+- **Match end and restart:**
+  - At game set the pad goes neutral.
+  - The results screen (`scVsResu`) goes on only once every port pressed Start, and only a press
+    it saw begin counts: a Start held from before does not. The AI taps Start every second, so
+    the player's one Start takes both back.
+  - Back on the character select, both players are still seated with their characters (token
+    placed, `under` the character), so the AI is not picked again.
+- **Boot from v0.2.44:**
+  - Its card opens Brawl Online's Online menu (`muMenuMa`), not the character select.
+  - `pplus_menu.to_css` goes B (main menu), up (Versus), A, then A (Fight!). It doesn't read the
+    cursors; it retries once through the title screen.
+  - Then the player's port is handed back (`pad_clear`).
+  - A loaded machine can stall the boot for over 2 s, so the menus now wait up to 10 s for a frame.
+
+**Fields checked live**
+
+- **Total jumps** is `[[[fighter+0x60]+0xD0]+0x3B0]`.
+  - In P+'s Grab.asm, r21 is the module accesser (`fighter+0x60`), not the fighter. Session 2's
+    `[fighter+0xD0]+0x3B0` read a pointer.
+  - It reads 2 for Marth, Falco and Fox.
+  - It is now in `pplus_state` (`total_jumps`), and `melee_player`'s `jumps_left` uses it.
+  - No change to `melee_player` itself. Multi-jumpers (Jigglypuff) are not checked.
+- **The ledge:** situation 1 is the ledge, seen live for both fighters on Battlefield and FD.
+  - Status 0x74 (catch) maps to Melee's CLIFF_CATCH and 0x75 (wait) to CLIFF_WAIT.
+  - Jumps used goes back to 0 on the ledge, so jumps left is the total, as in Melee.
+  - The AI left the ledge only by dropping, 15 times: stick down, often with a jump, 9 to 19
+    frames after the catch (Marth once hung for 351 frames).
+  - Climbing, rolling, attacking and jumping from the ledge never came up, so their statuses'
+    mappings are not checked live.
+- **Facing:** P+'s facing is +1 to the right, as in Melee (stick right: +1).
+- **Unmapped statuses:** none in about 36,000 frames of Falco, Fox and Marth against Fox and Falco.
+
+**Playing**
+
+The owner has not played it yet. Everything here is from the smoke check, where P1 stands still.
+
+- **The smoke check:** `pplus_agent.py --smoke [--character falco] [--opponent fox] [--stage fd]`.
+  - It boots P+, goes to the character select, starts a match with P1 idle, and plays it out
+    (240 s at most).
+  - It goes through the results screen back to the character select, checks the AI is still
+    seated, and starts a second match.
+  - It prints a PASS / FAIL report: menus, the AI's fighter, total jumps, frames missed, step
+    time, the AI's actions, damage on P1, the restart. Ledge frames, unmapped statuses and the
+    load average are info lines.
+- **The four runs** (after the switch-interval fix, load average 5 to 7 on 16 CPUs): Falco on FD,
+  Fox on Battlefield, Marth on Battlefield, Marth on FD. Each passed 9 of 9.
+
+  | AI | Stage | Idle P1 | 4 stocks taken in | AI stocks lost |
+  |---|---|---|---|---|
+  | Falco | FD | Fox | 67 s | 0 |
+  | Fox | Battlefield | Falco | 143 s | 0 |
+  | Marth | Battlefield | Fox | 159 s | 0 |
+  | Marth | FD | Falco | 218 s | 0 |
+
+- **Step time and frames missed:**
+  - A step runs from the frame's datagram to `pad_set` answered.
+  - Over the four runs: 0 frames missed in 36,418 steps. Step p50 2.8 to 3.0 ms, p99 5.3 to
+    5.7 ms, max 10.7 ms. A 60 s run at load 10 also missed none.
+  - Before the fix, at load 15 to 29 (session 4's training on the same machine), steps took
+    p50 20 to 33 ms and a third to a half of the frames were missed. The AI then lost stocks on
+    its own: Falco 3, Fox 4.
+  - The model alone slows down as much on a saturated machine: `slippi_agent.py --probe` gave
+    p50 18 to 42 ms there, against 0.24 ms idle. TensorFlow's thread count didn't change that.
+    A loaded machine still costs frames; how much after the fix is not measured.
+- **How it plays,** from the traces (share of the AI's frames, as the Melee actions it saw):
+  - **Falco:** in the air most of the time. Jumps and falls 28%, aerials 15%, specials 10%,
+    wavedashes and wavelands 7%. A press a minute: Y 68, B 32, L 28.
+  - **Fox:** much the same, with more shield (6%) and airdodges.
+  - **Marth:** on the ground. Standing and walking 33%, dashing and running 16 to 23%, grabs and
+    throws 2 to 8%, aerials 4 to 10%.
+  - All three recover to the ledge and back, and none lost a stock on its own.
+  - It has never faced a P1 who fights back: lasers, shine and other projectiles are invisible
+    to it, and P+'s physics are close to Melee's but not the same.
+- **Input delay:** a `pad_set` made after frame F's datagram shows in frame F+2, one frame later
+  than in Melee. `SlippiBrain` still assumes no console delay, so the AI acts a frame later than
+  medium-v2 expects. Not changed.
+
+**Windows** (nothing built; the owner put it off on 2026-12-11)
+
+Dolphin builds MemoryWatcher on Linux and macOS only. The options:
+
+1. **Read Dolphin's memory from outside, as Dolphin Memory Engine does. Recommended.**
+   - Dolphin keeps the emulated RAM in one shared-memory object mapped into its own process. On
+     Linux that is `/dev/shm/dolphin-emu.<pid>`: MEM1 (32 MiB) at offset 0, MEM2 (64 MiB) at
+     0x2040000.
+   - The agent starts Dolphin, so it may read its child:
+     - Linux: `/proc/<pid>/mem`.
+     - Windows: `OpenProcess` with `PROCESS_VM_READ`, then `VirtualQueryEx` for the `MEM_MAPPED`
+       regions of those sizes (`RSBE01` at MEM1's start), then `ReadProcessMemory`.
+     - Python's ctypes is enough: no new dependency.
+   - It follows the same `Locations.txt` chains, so `pplus_state.decode` stays as it is.
+   - **Prototype** (Linux, a live match, 600 frames, reading right after each MemoryWatcher
+     datagram):
+     - Every match and fighter line equalled MemoryWatcher's on every frame: 0 of 43,800
+       line-frames differed.
+     - All 167 lines (492 reads, one syscall each) took p50 2.0 ms, p99 3.1 ms. One read a struct
+       would cut that.
+     - The game frame counter (MEM2 0x901812B4) had already moved when the datagram arrived:
+       p50 0.03 ms, max 0.16 ms. So Windows can find each frame by polling it.
+     - Not measured yet: whether a read at the counter's change catches a frame half-updated.
+       Measure it on Linux against MemoryWatcher, then on Windows.
+     - The script is in the shared session notes, not in the repo.
+   - **Cost:** one module of about 150 lines (find the views, read the chains, the `Watcher`'s
+     `poll`/`state`), tests on a fake memory, then a check on a Windows PC with Brawl Online (CI
+     has no Dolphin). It works with Brawl Online's Dolphin as shipped.
+2. **The harness's `read_mem`:** about 16 ms a call whatever the size, stalling emulation. No.
+3. **MemoryWatcher on Windows:** it uses Unix datagram sockets, and Windows' AF_UNIX has streams
+   only. Brawl Online would have to port and ship it.
+4. **A harness command streaming watched values at each frame end:** the cleanest, but it is
+   Brawl Online's to add (their `harness/` has no license for us to patch).
+
+**Entry points**
+
+- **`play.py --game pplus [--character falco|fox|marth|random]`:**
+  - It sets up slippi-env and medium-v2 as for Melee, then runs `pplus_agent.py`.
+  - Ctrl+C or the launcher's Quit stops the agent, which closes Dolphin.
+  - No Melee disc is needed: P+'s disc is Brawl Online's.
+  - Linux only: on Windows it fails and says why.
+- **The launcher:**
+  - A "Play" box: Melee or Project+, and the AI's P+ fighter.
+  - Project+ greys out the AI choice and Gomihyu, needs no Melee disc, and shows P+'s status lines.
+  - Melee's play.py arguments are unchanged (tests).
+
+**Still open**
+
+- **The owner's match:** a P+ match against slippi-ai, launched from the launcher (Project+), on
+  Linux. How it plays against someone who attacks is unknown.
+- **Windows:** the external memory reader above is recommended and not built: the owner said
+  "not now" (2026-12-11). P+ play stays Linux only.
+- **The extra frame of input delay.** Telling `SlippiBrain` about it would change
+  `slippi_agent.py`, which this session kept as it is.
+- **Not read from P+:** items, projectiles and Nana (Ice Climbers).
+- **Fighters:** only Falco, Fox and Marth have their CSS ids checked. medium-v2's other
+  characters need theirs read before they can be offered.
+- **Total jumps** is checked for two-jump fighters only.
+- **Stages:** only those `stage_transform` measured are mapped; other stages are read as
+  Battlefield.
+- **The menus:** `to_css` drives Brawl Online 0.2.44's Online menu without reading its cursors.
+  A Brawl Online update that changes that menu breaks it; the smoke check shows it at once.
+- **No restart:** an agent crash closes Dolphin. Unlike Melee's `play.py`, nothing restarts the AI
+  mid-session.
+- **Ledge options:** climbing, rolling, attacking and jumping from the ledge are not checked live.
 
 ### 4. Fine-tune and Gomi's Falco
 
