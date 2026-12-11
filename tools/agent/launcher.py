@@ -48,6 +48,7 @@ EXE = BUNDLE / "AI-Melee.exe"
 CREATE_NO_WINDOW = 0x08000000  # Windows: run play.py (and what it starts) without a console window
 sys.path.insert(0, str(HERE))
 
+import controller  # noqa: E402
 import play  # noqa: E402  (no numpy needed at import)
 import tmce  # noqa: E402
 
@@ -519,6 +520,7 @@ class Launcher:
         self.logfile = None      # ai-melee.log, while play.py runs
         self.mode = None         # what runs: the AI choice, "gomi", or "tmce" (Training Mode)
         self.tmce_pending = None  # tmce.py's arguments for a TM-CE patch picked with Change...
+        self.controller = None   # the Controller window, while it is open
         self.stopping = False
         self.lines = []
         self.lines_q = queue.Queue()
@@ -628,6 +630,8 @@ class Launcher:
         self.play_button.pack(side="right")
         self.tmce_button = ttk.Button(bar, text="Training Mode", command=self.play_tmce)
         self.tmce_button.pack(side="right", padx=(0, 8))
+        self.controller_button = ttk.Button(bar, text="Controller", command=self.open_controller)
+        self.controller_button.pack(side="right", padx=(0, 8))
         self.stop_button = ttk.Button(bar, text="Quit game", command=self.stop)
 
         self.log_view = scrolledtext.ScrolledText(outer, height=14, width=90, wrap="word",
@@ -947,6 +951,14 @@ class Launcher:
         if not paused:
             self.messagebox.showinfo("AI-Melee", "Gomi's Falco: " + text, parent=self.root)
 
+    def open_controller(self):
+        """The Controller window: the sticks as Melee reads them, and a PhobGCC calibration walk-through."""
+        if self.controller is not None:
+            self.controller.top.lift()
+            return
+        self.controller = controller.Window(self.tk, self.ttk, parent=self.root,
+                                            on_close=lambda: setattr(self, "controller", None))
+
     def save(self):
         self.opts.update(brain=self.brain.get(), p2_pick=self.p2_pick.get(), legal_stages=self.legal.get(),
                          gomi=self.gomi.get(), box=self.box.get())
@@ -963,6 +975,8 @@ class Launcher:
                                             "training picks up where it left off.", parent=self.root):
                 return
             self.pause_training()
+        if self.controller is not None:  # its reader holds the adapter the game (or Dolphin) needs
+            self.controller.close()
         self.save()
         self.lines = []
         self.status = {}
@@ -991,6 +1005,7 @@ class Launcher:
         self.running.pack(fill="x")
         self.play_button.pack_forget()
         self.tmce_button.pack_forget()
+        self.controller_button.pack_forget()
         self.stop_button.pack(side="right")
 
     def read(self, proc):
@@ -1037,6 +1052,7 @@ class Launcher:
         self.stop_button.pack_forget()
         self.play_button.pack(side="right")
         self.tmce_button.pack(side="right", padx=(0, 8))
+        self.controller_button.pack(side="right", padx=(0, 8))
         self.settings["tmce"] = play.load_settings().get("tmce", {})    # tmce.py keeps what it set up there
         self.show_tmce()
         if code not in (0, -signal.SIGTERM) and not self.stopping:
