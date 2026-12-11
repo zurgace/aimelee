@@ -13,6 +13,7 @@ NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
+MAIN_MENU, TITLE = "muMenuMa", "scTitle"  # scene names (muMenuMain)
 
 # CSS ids (MuSelchkind) and stage kinds used by the checks.
 FOX, FALCO = 0x07, 0x13
@@ -92,8 +93,37 @@ class Menu:
             self.frame()
         raise MenuError(f"gave up waiting for {what} (scene {self.scene() or '?'})")
 
+    def nudge(self, port, main):
+        self.pad(port, main=main)
+        self.frame(4)
+        self.pad(port)
+        self.frame(20)
+
     def to_css(self, frames=1800):
-        self.wait(lambda: self.scene() == pplus_state.SCENE_CSS, frames, "the character select")
+        """Brawl Online 0.2.42's card booted straight to the character select; 0.2.44's opens its Online
+        menu: B (the main menu, Play Online picked), up (Versus), A, A (Fight!)."""
+        css = lambda: self.scene() == pplus_state.SCENE_CSS  # noqa: E731
+        self.wait(lambda: css() or self.scene() == MAIN_MENU, frames, "the main menu or the character select")
+        # shortcut: open loop on the menu cursors (not read); a retry goes title -> Start -> up, A, A.
+        for attempt in range(3):
+            if css():
+                break
+            self.frame(60)
+            if self.scene() == TITLE:
+                self.tap(0, "START")
+                self.frame(120)
+            elif attempt == 0:
+                self.tap(0, "B")
+                self.frame(60)
+            self.nudge(0, (128, 226))
+            for _ in range(2):
+                self.tap(0, "A")
+                self.frame(60)
+            for _ in range(240):
+                if css() or self.scene() == TITLE:
+                    break
+                self.frame()
+        self.wait(css, 60, "the character select")
         self.frame(20)
 
     def join(self, port):

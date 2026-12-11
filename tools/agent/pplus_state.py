@@ -19,7 +19,8 @@ Addresses (NTSC-U Brawl, P+ v3.2.1; PPLUS.md "1. Live link" says what was checke
                   previous +0x18/+0x1C, facing f32 +0x40), +0x14 situation (+0x2C: 0 ground,
                   2 air, 5 dead; 1 cliff by Brawl's enum, not seen), +0x1C collision hit (+0x6A0:
                   0 normal, 2 intangible in a spot dodge, 3 dead and on the respawn platform), +0x64 work manage (+0x20 instance work: ints* +0x0C, floats* +0x14;
-                  int [1] jumps used, float [3] shield), +0x70 status (kind +0x34)
+                  int [1] jumps used, float [3] shield), +0x70 status (kind +0x34);
+                  +0x60 accesser -> +0xD0 -> +0x3B0 total jumps (2 for Marth and Falco, checked live)
   scene           [[[0x805A0060]+4]+0]: the scene's name ("scMelee" in a match)
   match           stOperatorRuleMelee = [scMelee+0x54]: started u8 +0xDF, game set u8 +0x74,
                   frames elapsed +0xE4
@@ -57,13 +58,15 @@ FIGHTER_FIELDS = {
     "situation": ENUM + ("14", "2c"),
     "hit_status": ENUM + ("1c", "6a0"),
     "jumps_used": ENUM + ("64", "20", "c", "4"),
+    # The fighter's jumps, the ground one included: P+'s Grab.asm reads [accesser+0xD0]+0x3B0.
+    "total_jumps": ("60", "d0", "3b0"),
     "shield": ENUM + ("64", "20", "14", "c"),
 }
 FLOATS = {"x", "y", "prev_x", "prev_y", "facing", "motion_frame", "shield", "damage"}
 SIGNED = {"action", "motion", "stocks"}
 
 Fighter = namedtuple("Fighter", "port char_kind ft_kind instance x y speed_x speed_y facing damage stocks "
-                                "action motion motion_frame on_ground situation jumps_used shield "
+                                "action motion motion_frame on_ground situation jumps_used total_jumps shield "
                                 "invulnerable hit_status")
 State = namedtuple("State", "frame scene in_match started game_set match_frame stage fighters")
 
@@ -221,7 +224,8 @@ def decode(v, ports=PORTS):
                 facing=_f32(f["facing"]), damage=_f32(v[f"p{i}.damage"]), stocks=_s32(v[f"p{i}.stocks"]),
                 action=_s32(f["action"]), motion=_s32(f["motion"]), motion_frame=_f32(f["motion_frame"]),
                 on_ground=situation == SITUATION_GROUND, situation=situation, jumps_used=f["jumps_used"],
-                shield=_f32(f["shield"]), invulnerable=f["hit_status"] != 0, hit_status=f["hit_status"]))
+                total_jumps=f["total_jumps"], shield=_f32(f["shield"]), invulnerable=f["hit_status"] != 0,
+                hit_status=f["hit_status"]))
     started = in_match and bool(v["started"] & 0xFF)
     game_set = in_match and bool(v["game_set"] >> 24)
     return State(frame=v["frame"], scene=scene, in_match=in_match, started=started, game_set=game_set,

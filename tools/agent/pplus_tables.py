@@ -388,7 +388,8 @@ def shield_to_melee(value):
 def jumps_left(jumps_used, total_jumps):
     """Melee's jumps left (max_jumps - jumps used, src/pc/slp.c) from Brawl's instance work int
     Jump_Count (jumps used, the ground jump included) and the fighter's total jumps (P+'s grab code
-    reads it at [fighter + 0xD0] + 0x3B0). Both P+ values are read live by pplus_state.py."""
+    reads it at [[fighter + 0x60] + 0xD0] + 0x3B0: 2 for Marth and Falco, live). Both P+ values are read
+    live by pplus_state.py."""
     return max(0, total_jumps - jumps_used)
 
 
