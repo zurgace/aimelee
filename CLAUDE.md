@@ -65,21 +65,27 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
 ## CI and releases
 
 - `ai-melee-windows-check.yml` ("AI-Melee agent on Windows") runs on pushes to `tools/agent/**`,
-  with the zip's own Python (`bundle_python.sh`): its Tk window, slippi-env without Git, the medium-v2 probe, the live loops, a few training steps, then all the
-  agent tests.
+  with the zip's own Python (`bundle_python.sh`): its Tk window, slippi-env without Git, the
+  medium-v2 probe, the live loops, a few training steps, then all the agent tests.
 - `ai-melee-windows.yml` ("AI-Melee release"): dispatch with `release_tag` (e.g.
-  `ai-melee-v0.11`) to build and publish the Windows zip and the Linux tarball that `install.sh`
-  (the `curl | sh` line) downloads. Both carry their own Python (`bundle_python.sh`). The release text is
-  `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.10 are published.
+  `ai-melee-v0.12`) to build and publish the Windows zip and the Linux tarball that `install.sh`
+  (the `curl | sh` line) downloads from the newest release. Both carry their own Python
+  (`bundle_python.sh`). The release text is `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.11 are
+  published. Keep other releases (`models`) from being marked Latest.
 
-## Where we left off (2026-11-23)
+## Where we left off (2026-12-11)
 
-- **Last work:** the "crash" a couple of minutes into a match was a freeze. Aurora's Dawn cache
-  prune held the cache lock while the game thread's 10 s pipeline stats line waited on it, until
-  KDE's Terminate killed the game (NOTES, Known gaps). The counters are atomics now
-  (`gpu_cache.cpp`). Before that, v0.10: medium-v2 from this repo's `models` release (55e2d0f),
-  Training Mode (TM-CE in Dolphin), the training progress bar and pause/resume.
+- **Last work:** v0.11, installing for players who just want to play. Linux: one `curl | sh` line
+  (`install.sh`) installs a prebuilt download into `~/.local/share/ai-melee` without sudo, adds
+  the app-menu and desktop shortcut and opens the launcher; running it again updates. Windows:
+  extract the zip and double-click `AI-Melee.exe`, with no Python install. Both downloads carry
+  python-build-standalone's 3.12 with Tk, numpy and uv, and `play.py` downloads Phillip on first
+  run. Checked so far: the public line installs into a throwaway home on CachyOS and the CI-built
+  game starts (`--version`); the Windows check passes with the bundled Python. Before that: the
+  Dawn cache prune freeze fix (`gpu_cache.cpp` counters are atomics) and v0.10.
 - **Open items for the owner:**
+  - **v0.11 on real machines:** a match from the Windows zip on a real Windows PC, and from the
+    Linux line on a machine that never had AI-Melee (first-run setup, Phillip download, AI ready).
   - **The freeze fix:** play past the end of the pipeline warm-up (about 2 minutes) and confirm
     the game keeps running. "Pruned N stale Dawn cache entries" in the log means the prune finished.
   - **TM-CE:** confirm that its release is an `.xdelta` and that `dolphin -b -e` boots the patched
