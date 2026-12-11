@@ -367,6 +367,9 @@ def main(argv=None):
     import slippi_agent
 
     signal.signal(signal.SIGTERM, stop)  # play.py's stop: close Dolphin on the way out
+    # Each socket call hands the GIL back and forth with the model's worker thread; at Python's
+    # default 5 ms switch interval that wait alone was most of a step (p50 5.7 ms, profiled).
+    sys.setswitchinterval(0.0005)
     brain = slippi_agent.SlippiBrain(args.model, async_inference=True)
     took = brain.prepare(args.port)
     say(f"model {args.model.name} ready (warm-up {took:.1f} s); the AI plays {args.character.title()} on P{args.port}")
