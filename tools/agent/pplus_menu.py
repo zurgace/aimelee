@@ -66,7 +66,7 @@ class Menu:
 
     def frame(self, n=1):
         for _ in range(n):
-            if not self.w.poll(2.0):
+            if not self.w.poll(10.0):  # a loaded machine stalls the boot for seconds
                 raise MenuError("no frames from Dolphin's MemoryWatcher")
         return self.v
 

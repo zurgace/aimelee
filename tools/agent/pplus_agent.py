@@ -22,6 +22,7 @@ it prints a PASS/FAIL report with the step latency and frames missed. Linux and 
 """
 
 import argparse
+import os
 import random
 import signal
 import sys
@@ -48,6 +49,7 @@ STAGES = {"bf": pplus_menu.BATTLEFIELD, "fd": pplus_menu.FINAL_DESTINATION}
 # slippi-ai's buttons as pad_set names (it never presses Start).
 BUTTONS = ((bridge.BUTTON_A, "A"), (bridge.BUTTON_B, "B"), (bridge.BUTTON_X, "X"), (bridge.BUTTON_Y, "Y"),
            (bridge.BUTTON_Z, "Z"), (bridge.BUTTON_L, "L"), (bridge.BUTTON_R, "R"), (bridge.BUTTON_UP, "DUP"))
+CLIFF = (0x73, 0x7B)  # Brawl's Cliff_Catch_Move .. Cliff_Jump3
 UNMEASURED_STAGE = (T.BATTLEFIELD, False, (1.0, 0.0, 1.0, 0.0))
 
 
@@ -103,6 +105,7 @@ class Stats:
         self.missed = 0        # game frames with no step (the state came late or merged)
         self.actions = Counter()
         self.unmapped = Counter()   # P+ statuses melee_action has no entry for, per port
+        self.cliff = Counter()      # (status, situation) on the ledge: Brawl's Cliff_* statuses
         self.first = self.last = None
 
     def line(self):
@@ -149,12 +152,17 @@ class Session:
         self.pad()
         return True
 
-    def leave_results(self, every=60):
-        """Start on the AI's port now and then: the results screen goes on once every player pressed it."""
+    def leave_results(self, also=(), every=60):
+        """Start on the AI's port (and `also`'s) now and then: the results screen goes on once every
+        player pressed it, a press it saw begin (a Start held from before doesn't count)."""
         n = 0
         while self.menu.scene() == RESULTS:
             if n % every == 0:
-                self.menu.tap(self.port, "START")
+                for port in (self.port, *also):
+                    self.menu.pad(port, buttons=["START"])
+                self.menu.frame(3)
+                for port in (self.port, *also):
+                    self.menu.pad(port)
             self.menu.frame()
             n += 1
 
@@ -219,6 +227,8 @@ class Session:
             stats.steps.append((time.perf_counter() - t0) * 1e3)
             stats.actions[melee_fields(me, setup[2])["action"]] += 1
             for f in st.fighters:
+                if CLIFF[0] <= f.action <= CLIFF[1]:
+                    stats.cliff[(f.action, f.situation)] += 1
                 if T.melee_action(f.ft_kind, f.action, f.motion, f.situation) is None:
                     stats.unmapped[(f.port, f.ft_kind, f.action, f.motion)] += 1
             stats.last = st
@@ -269,9 +279,12 @@ def smoke(session, args, report):
     t0 = time.monotonic()
     menu.start_match({0: opponent, session.port: session.css_id}, stage)
     report.check("menus to a match", True, f"character select to GO in {time.monotonic() - t0:.1f} s")
+    if hasattr(os, "getloadavg"):  # the steps share the CPU: a busy machine shows in their times
+        report.info("load average (1 min) at GO", f"{os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs")
     menu.pad(0)  # P1 stands still
     deadline = time.monotonic() + args.seconds
     stats, st = session.play_match(until=lambda s: time.monotonic() > deadline)
+    session.match_over(stats, st)
     first, last = stats.first, stats.last
     me0, me1 = fighter(first, session.port), fighter(last, session.port)
     p1_0, p1_1 = fighter(first, 0), fighter(last, 0)
@@ -293,13 +306,13 @@ def smoke(session, args, report):
     report.info("frames with an unmapped P+ status", f"{unmapped} (both fighters); "
                 + ", ".join(f"P{p + 1} ft {k:#x} status {a:#x} motion {m:#x} x{n}"
                             for (p, k, a, m), n in stats.unmapped.most_common(5)))
+    report.info("on the ledge (status, situation): frames", ", ".join(
+        f"({a:#x}, {s}): {n}" for (a, s), n in sorted(stats.cliff.items())) or "never")
     if st is None or not st.game_set:
         report.info("restart", f"skipped: no game set within {args.seconds} s")
         return
     menu.wait(lambda: menu.scene() == RESULTS, 900, "the results screen")
-    menu.pad(0, buttons=["START"])  # P1's Start, as the player presses it
-    session.leave_results()
-    menu.pad(0)
+    session.leave_results(also=(0,))  # P1's Start, as the player presses it
     menu.wait(lambda: menu.scene() == pplus_state.SCENE_CSS, 600, "the character select")
     menu.frame(30)
     report.check("results, then the character select, the AI still seated", session.seated(),
@@ -314,7 +327,8 @@ def smoke(session, args, report):
     def five_seconds(s):
         start[0] = start[0] or s.frame
         return s.frame - start[0] > 300
-    again, _ = session.play_match(until=five_seconds)
+    again, last = session.play_match(until=five_seconds)
+    session.match_over(again, last)
     report.check("a second match: the AI steps again", len(again.steps) > 200, again.line())
 
 
@@ -360,8 +374,8 @@ def main(argv=None):
         pass
     finally:
         brain.stop()
-    if report is not None:
-        sys.exit(0 if report.print() else 1)
+        ok = report.print() if report is not None else True
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":
