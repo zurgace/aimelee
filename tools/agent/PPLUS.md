@@ -406,9 +406,15 @@ are features the network sees, not targets it learns. The rules, Melee's where P
   1.38 error on the 16 held-out games' playable sides, the P+ base 0.86 after 100 steps (38% less).
   The error is slippi-ai's policy loss (the controller's negative log-likelihood) on 20 fixed
   held-out batches of 16 × 64 frames, as `gomi_train` measures it.
-- **Speed:** about 7.8 s a step, with session 3's Dolphin and agent running beside it (load ~20 on
-  16 threads; slippi-ai's data source takes 0.014 s a batch, so it's the network). A full base run
-  is 2,583 steps (3 passes): about 5.6 hours at that rate, less on an idle machine. The owner's.
+- **Speed:** about 7.8 s a step, uncapped (all 16 threads), with session 3's Dolphin and agent
+  running beside it (load ~20 to 29; slippi-ai's data source takes 0.014 s a batch, so it's the
+  network). A full base run is 2,583 steps (3 passes): about 5.6 hours at that rate. The owner's.
+- **CPU cap:** that uncapped run starved live play. Session 3 measured medium-v2's step go from
+  p50 0.24 ms to 42 ms (p99 118 ms), so the AI missed most frames. `pplus_train.py` now caps itself
+  by default: TensorFlow gets half the CPU threads (`--threads`, intra-op; 2 inter-op), and the
+  process runs at nice 19. The desktop app starts processes at nice -8, so the nice matters.
+  Checked that the settings take effect (nice 19, 8 and 2 threads); a capped run's step time and
+  live play beside it are not measured yet. Steps will be slower than above.
 
 **Gomi's Falco for P+** (`pplus_train.py --falco`): the owner (the connect code in the most files, 96
 of 98, `gomi_train.owner_of`) has 58 Falco games (8 held out), trained from the P+ base into
@@ -419,10 +425,11 @@ of 98, `gomi_train.owner_of`) has 58 Falco games (8 held out), trained from the 
   medium-v2). The model loads in `SlippiBrain` (imitation, 21 frames of delay, Falco) and steps in
   `slippi_agent.probe` (p50 9.9 ms). Both short-run models are in the session's scratchpad, not in
   `gomi/`: the full runs replace them.
-- **Speed:** about 7.4 s a step under the same load; a full run is 1,827 steps, about 4 hours.
+- **Speed:** about 7.4 s a step, uncapped under the same load; a full run is 1,827 steps, about
+  4 hours at that rate.
 
 **The owner's full runs** (slippi-env, main checkout, hours each, so not run here; pause, pick up and
-`--minutes` as `gomi_train`):
+`--minutes` as `gomi_train`; capped as above, `--threads 16` when nothing else needs the machine):
 
 ```sh
 cd tools/agent

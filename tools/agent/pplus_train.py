@@ -12,7 +12,8 @@ gomi_train's recipe and code, on pplus_dataset's rows instead of slippi_db's:
 
 Both hold out one game in five by its hash (the same games), measure the error on those as they go
 and keep the best model; pause, pick up and --minutes work as in gomi_train. Runs in slippi-env, on
-this machine: the replays never leave it.
+this machine: the replays never leave it. It leaves room for live play beside it: by default half
+the CPU threads for TensorFlow (--threads), at the lowest priority (nice 19, where there is one).
 
     slippi-env/bin/python pplus_train.py                      # the P+ base, from ~/"Brawl Online"
     slippi-env/bin/python pplus_train.py --falco              # then Gomi's Falco for P+
@@ -88,6 +89,17 @@ def run(replays, gomi_dir, falco=False, base=None, minutes=None):
     return True
 
 
+def cap(threads):
+    """Leave the machine to live play (Dolphin and its AI): the lowest priority, and `threads` CPU
+    threads for TensorFlow's ops. Before TensorFlow runs anything."""
+    if hasattr(os, "nice"):          # shortcut: no priority change on Windows; add one if it matters there
+        os.nice(19 - os.nice(0))
+    import tensorflow as tf
+
+    tf.config.threading.set_intra_op_parallelism_threads(threads)
+    tf.config.threading.set_inter_op_parallelism_threads(2)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--replays", default=str(Path.home() / "Brawl Online"),
@@ -96,7 +108,10 @@ def main():
     ap.add_argument("--falco", action="store_true", help="Gomi's Falco for P+, from the P+ base")
     ap.add_argument("--base", help="the slippi-ai network to start from (default: see above)")
     ap.add_argument("--minutes", type=float, help="stop after this long (the best model so far is kept)")
+    ap.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 2) // 2),
+                    help="CPU threads for TensorFlow (default: half, so live play keeps up beside it)")
     args = ap.parse_args()
+    cap(args.threads)
     signal.signal(signal.SIGTERM, lambda *_: gt.PAUSE.set())
     if not run(args.replays, args.gomi_dir, args.falco, args.base, args.minutes):
         sys.exit(2)
