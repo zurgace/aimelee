@@ -13,6 +13,7 @@ Play Super Smash Bros. Melee on your PC against **Phillip**, the Melee AI. The g
 - [Install on Windows 10/11](#install-on-windows-1011)
 - [Playing](#playing)
 - [Training Mode (TM-CE)](#training-mode-tm-ce)
+- [Controller check and PhobGCC calibration](#controller-check-and-phobgcc-calibration)
 - [Gomihyu takes over P2 (optional)](#gomihyu-takes-over-p2-optional)
 - [Troubleshooting](#troubleshooting)
 - [For the maintainer: publishing the Windows download](#for-the-maintainer-publishing-the-windows-download)
@@ -35,7 +36,7 @@ AI-Melee's own part:
 - **The Python side.** It runs both Phillips.
 - **A few character-select conveniences:** P2 opens with a random AI character, and you can move P2's token.
 - **Tournament-only random stages.**
-- **The launcher**, with **Gomihyu** (an optional language-model AI for P2) and a **Training Mode** button that opens TM-CE in Dolphin.
+- **The launcher**, with **Gomihyu** (an optional language-model AI for P2), a **Training Mode** button that opens TM-CE in Dolphin, and a **Controller** window that checks a GameCube controller and walks a PhobGCC through calibration.
 
 ## Install on Linux
 
@@ -133,6 +134,14 @@ The launcher remembers your choices. While you play, it shows **AI ready**, and 
 - **TM-CE:** the first press offers TM-CE's download page. Pick the downloaded patch (`.xdelta`) and AI-Melee applies it to your disc (needs `xdelta3`: `sudo pacman -S xdelta3`), saving `<patch name>.iso` beside the patch. On Windows, patch as TM-CE's release says and pick the patched `.iso`. The disc must be a plain `.iso` (convert a `.rvz` in Dolphin).
 
 Both are remembered; later presses start TM-CE straight away, and closing Dolphin brings the launcher back. **Change...** next to "Training Mode (TM-CE)" picks another version or Dolphin. Terminal: `python3 tools/agent/tmce.py --help`.
+
+## Controller check and PhobGCC calibration
+
+**Controller** in the launcher shows a GameCube controller on the official Wii U / Switch adapter (or a Mayflash in Wii U mode) exactly as Melee reads it: both sticks in Melee's units (`0.7000`), with their raw values and origin, the triggers and the buttons held. The game reads the adapter itself, the same way it does in a match, so there is no Dolphin or test disc to set up, and no disc is needed at all. If the game sees your adapter, so does this window.
+
+Beside the sticks are a [PhobGCC](https://phobgcc.com)'s calibration steps (firmware 0.31) and each main notch's target: the cardinals `1.0000` with `0.0000` on the other axis, the diagonals `0.7000, 0.7000`. Once you start a calibration (A+X+Y+L, or A+X+Y+R for the C-stick), the line under the sticks follows along: where the controller wants your stick, what the notch reads, and whether X (clockwise) or Y (counterclockwise) moves it onto its target.
+
+One program at a time can use the adapter: **Play** and **Training Mode** close the window for you, and Dolphin has to be closed while it's open. Terminal: `python3 tools/agent/controller.py`.
 
 ## Gomihyu takes over P2 (optional)
 

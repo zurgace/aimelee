@@ -17,6 +17,7 @@ what's next; the player guide is the [README](../../README.md).
 | Rejected: modding doldecomp/melee (GameCube-only), replacing Melee's CPU AI (edits game logic), running Phillip in C (harder to verify). | |
 | Training Mode is the real TM-CE in Dolphin (`tmce.py`). A rebuilt "Training Lab" in `src/pc` was built and then removed (commit 9388e57) at the user's request. | TM-CE is PowerPC code patched into the disc; melee-pc can't run it. Neither TM-CE (license unstated) nor Dolphin is shipped. |
 | Gomi is not packaged into the Windows zip any further (her GitHub repo is private to the owner). | User's instruction. |
+| The Controller window (`controller.py`) reads the adapter through the game: `melee --pad-monitor` (`gcadapter.c`), no disc, no window. | The same raw path a match reads, no new dependency (Python would need libusb, which the Windows SDL3.dll keeps inside), and no Dolphin or test disc for a PhobGCC owner. |
 
 ## 2017 Phillip port
 
@@ -50,6 +51,15 @@ what's next; the player guide is the [README](../../README.md).
 ## Training Mode (TM-CE)
 
 `tmce.py` finds Dolphin (the saved one, `dolphin-emu`, the flatpak, Program Files, Slippi Launcher's), applies TM-CE's `.xdelta` to the user's disc with `xdelta3 -d -f -s` (a wrong disc fails xdelta's checksum), remembers both in `settings.json` (`tmce`), and runs `dolphin -b -e <iso>` until it closes. The launcher's **Training Mode** button runs it through the same process plumbing as Play.
+
+## Controller window (PhobGCC)
+
+- **Monitor lines** (`gcadapter.c` `pc_gcadapter_monitor`): `adapter open|none`; `pad <port> none`; `pad <port> wired|wireless <button hex> <raw sx sy cx cy L R> <the same as the game reads them>`. Printed on change (at most every 4 ms) and every 0.5 s; exits when stdout closes. Origin: the first report after a controller appears, as in a match; X+Y+Start held 3 s re-takes it.
+- **Melee's stick math:** `HSD_PadClampCheck3` with `gmmain.c`'s max 80, min 0, shift 1: past the circle, scaled back onto it and truncated (f32); no deadzone at that stage. `controller.melee` copies it. So a straight full cardinal reads 0, 80 and a 45° full diagonal 56, 56 (0.7000); (72, 71) still reads 0.7000, 0.7000, (73, 69) reads 0.7250, 0.6750.
+- **PhobGCC 0.31 facts used** (phobgcc.com's calibration guide): A+X+Y+Start about 1 s leaves Safe Mode (sticks jump top-right); A+X+Y+L / A+X+Y+R calibrate the stick / C-stick, the other stick guiding; measuring presses are L, R or A, Z back, Start skips ahead; adjusting starts with the diagonals, X clockwise, Y counterclockwise, B resets the notch, A next, Z back; saved when the guide returns to center; unplug to abandon; the sticks read centered until B is tapped.
+- **Following along** is inferred from the guide stick: two notches in a row (or Start) means adjusting; notch to center while adjusting means saved; two presses that leave the guide centered suggest Safe Mode.
+- **Checked:** the real WUP-028 on the owner's machine (port 1 wired, sticks 128,128 before B); a scripted calibration through the window. **Not yet:** a whole calibration on a real PhobGCC, and Windows (Zadig?).
+- One program at a time: with Dolphin holding the adapter, the game logs "attached but could not be opened" and the window says to close it.
 
 ## Checks to run on a real machine
 

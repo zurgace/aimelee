@@ -25,7 +25,8 @@ known gaps are in [tools/agent/NOTES.md](tools/agent/NOTES.md).
   event stream slippi-ai reads.
 - `tools/agent/`: everything else, in Python.
   - **Entry points:** `play.py` (game + AI) and `launcher.py` (Tk window); `tmce.py` (TM-CE in
-    Dolphin).
+    Dolphin); `controller.py` (the Controller window: the sticks as Melee reads them, from
+    `melee --pad-monitor`, and a PhobGCC calibration walk-through).
   - **Bridge and its checks:** `bridge.py` (client); `harness.py` and `check_phase*.py` (on-machine
     checks); `dump_state.py`, `inject_script.py`.
   - **2017 Phillip:** `agent.py` runs it; `phillip_obs.py`, `phillip_model.py`, `phillip_agent.py`
@@ -77,7 +78,11 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
 
 - **Now:** Project+ (P+): slippi-ai and Gomi playing P+ offline in Brawl Online's Dolphin. The plan,
   its sessions and their notes are in [tools/agent/PPLUS.md](tools/agent/PPLUS.md).
-- **Last work:** v0.11, installing for players who just want to play. Linux: one `curl | sh` line
+- **Last work:** the launcher's **Controller** window (`controller.py`, `melee --pad-monitor`):
+  both sticks in Melee's units with no Dolphin or test disc, a PhobGCC's calibration steps, each
+  main notch's target, and a line that follows the calibration along. Checked on the owner's real
+  adapter (idle) and with a scripted calibration. Before that: v0.11, installing for players who
+  just want to play. Linux: one `curl | sh` line
   (`install.sh`) installs a prebuilt download into `~/.local/share/ai-melee` without sudo, adds
   the app-menu and desktop shortcut and opens the launcher; running it again updates. Windows:
   extract the zip and double-click `AI-Melee.exe`, with no Python install. Both downloads carry
@@ -86,6 +91,9 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   game starts (`--version`); the Windows check passes with the bundled Python. Before that: the
   Dawn cache prune freeze fix (`gpu_cache.cpp` counters are atomics) and v0.10.
 - **Open items for the owner:**
+  - **The Controller window on a real PhobGCC:** calibrate with it open. Does the line under the
+    sticks match each step, and do X and Y turn the notch the way it says? On Windows too (does
+    the adapter need Zadig?).
   - **v0.11 on real machines:** a match from the Windows zip on a real Windows PC, and from the
     Linux line on a machine that never had AI-Melee (first-run setup, Phillip download, AI ready).
   - **The freeze fix:** play past the end of the pipeline warm-up (about 2 minutes) and confirm

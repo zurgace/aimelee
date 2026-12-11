@@ -8,4 +8,6 @@ AI-Melee: play Super Smash Bros. Melee on PC against the Phillip AI (built on [m
 
 **Training Mode** opens [TM-CE](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition) in Dolphin; install Dolphin or Slippi Launcher and download TM-CE yourself (patch your disc as its release says).
 
+**Controller** shows your GameCube controller (official Wii U / Switch adapter) as Melee reads it, and walks a [PhobGCC](https://phobgcc.com) through calibration with each notch's target. No Dolphin or test disc needed.
+
 No game data is included. The build isn't code-signed, so Windows SmartScreen asks once (More info → Run anyway).
