@@ -449,7 +449,7 @@ The owner has not played it yet. Everything here is from the smoke check, where 
   than in Melee. `SlippiBrain` still assumes no console delay, so the AI acts a frame later than
   medium-v2 expects. Not changed.
 
-**Windows** (nothing built; a recommendation for the owner)
+**Windows** (nothing built; the owner put it off on 2026-12-11)
 
 Dolphin builds MemoryWatcher on Linux and macOS only. The options:
 
@@ -499,8 +499,8 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
 
 - **The owner's match:** a P+ match against slippi-ai, launched from the launcher (Project+), on
   Linux. How it plays against someone who attacks is unknown.
-- **Windows:** the external memory reader above is recommended and not built. It waits for the
-  owner.
+- **Windows:** the external memory reader above is recommended and not built: the owner said
+  "not now" (2026-12-11). P+ play stays Linux only.
 - **The extra frame of input delay.** Telling `SlippiBrain` about it would change
   `slippi_agent.py`, which this session kept as it is.
 - **Not read from P+:** items, projectiles and Nana (Ice Climbers).
