@@ -15,8 +15,8 @@ Play runs play.py and shows its progress -- first-run setup, "AI ready", who
 plays P2 -- while the game is open; the full log is one click away and in
 ai-melee.log beside this file. Closing the game brings the launcher back.
 
-Needs Tk (Arch/CachyOS: sudo pacman -S tk; python.org's Windows installer
-includes it). play.py keeps working from a terminal as before.
+Needs Tk (the downloads' own Python has it; from source on Arch/CachyOS:
+sudo pacman -S tk). play.py keeps working from a terminal as before.
 """
 
 import argparse
@@ -426,7 +426,7 @@ def old_top_level(bundle=BUNDLE):
     except OSError:
         return []
     names = [line.strip() for line in text.splitlines() if line.strip()]  # one name per line
-    keep = {"game", "ai-melee", "ai-melee.exe", "play ai-melee.bat", "readme-ai-melee.txt"}
+    keep = {"game", "ai-melee", "python", "ai-melee.exe", "play ai-melee.bat", "readme-ai-melee.txt"}
     return [Path(bundle) / n for n in names
             if n.lower() not in keep and "/" not in n and "\\" not in n and n not in (".", "..")
             and (Path(bundle) / n).exists()]

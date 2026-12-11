@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* AI-Melee.exe: the thing to double-click in the Windows download. Opens the
- * AI-Melee launcher (ai-melee\launcher.py, a Tk window) with the windowless
- * Python: the py launcher's pyw.exe, else pythonw.exe on the PATH. No console
- * window, and a message box pointing at python.org when there's no Python.
+ * AI-Melee launcher (ai-melee\launcher.py, a Tk window) with the download's own
+ * windowless Python, python\pythonw.exe (tools/agent/bundle_python.sh): nothing
+ * to install, and no console window.
  *
  * Built by tools/agent/package_windows_agent.sh with MinGW:
  *   x86_64-w64-mingw32-windres ai_melee_exe.rc -O coff -o icon.o
@@ -11,11 +11,8 @@
  * AI_MELEE_EXE_DRYRUN=1 (for tests) writes what it would run, or "no python",
  * to ai-melee-exe-dryrun.txt next to it instead of running or asking. */
 #include <windows.h>
-#include <shellapi.h>
 #include <stdio.h>
 #include <wchar.h>
-
-#define PYTHON_URL L"https://www.python.org/downloads/windows/"
 
 static void dryrun_note(const wchar_t* dir, const wchar_t* text) {
     wchar_t path[MAX_PATH * 2];
@@ -25,36 +22,6 @@ static void dryrun_note(const wchar_t* dir, const wchar_t* text) {
         fputws(text, f);
         fclose(f);
     }
-}
-
-static int exists(const wchar_t* path) {
-    DWORD a = GetFileAttributesW(path);
-    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-/* Where python.org's installers put the py launcher, then the PATH. Never the current
- * directory: whatever folder the exe was started from mustn't supply its "Python". */
-static int find_python(wchar_t* out, DWORD cap) {
-    static const wchar_t* const launchers[] = {L"%LOCALAPPDATA%\\Programs\\Python\\Launcher\\pyw.exe",
-                                               L"%WINDIR%\\pyw.exe"};
-    for (int i = 0; i < 2; ++i) {
-        DWORD n = ExpandEnvironmentStringsW(launchers[i], out, cap);
-        if (n > 0 && n <= cap && exists(out)) {
-            return 1;
-        }
-    }
-    static wchar_t path_env[32767];
-    DWORD n = GetEnvironmentVariableW(L"PATH", path_env, sizeof path_env / sizeof path_env[0]);
-    if (n == 0 || n >= sizeof path_env / sizeof path_env[0]) {
-        return 0;
-    }
-    static const wchar_t* const names[] = {L"pyw.exe", L"pythonw.exe"};
-    for (int i = 0; i < 2; ++i) {
-        if (SearchPathW(path_env, names[i], NULL, cap, out, NULL) > 0) {
-            return 1;
-        }
-    }
-    return 0;
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show) {
@@ -88,15 +55,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show) {
         return 1;
     }
 
-    wchar_t python[MAX_PATH];
-    if (!find_python(python, MAX_PATH)) {
+    wchar_t python[MAX_PATH * 2];
+    swprintf(python, sizeof python / sizeof python[0], L"%ls\\python\\pythonw.exe", dir);
+    if (GetFileAttributesW(python) == INVALID_FILE_ATTRIBUTES) {
         if (dryrun) {
             dryrun_note(dir, L"no python");
-        } else if (MessageBoxW(NULL,
-                       L"AI-Melee needs Python 3.12 from python.org.\n\nIn the installer, tick \"Add "
-                       L"python.exe to PATH\", then open AI-Melee again.\n\nOpen the download page now?",
-                       L"AI-Melee", MB_YESNO | MB_ICONERROR) == IDYES) {
-            ShellExecuteW(NULL, L"open", PYTHON_URL, NULL, NULL, SW_SHOWNORMAL);
+        } else {
+            MessageBoxW(NULL,
+                L"Can't find AI-Melee's own Python (the python folder next to AI-Melee.exe).\n\n"
+                L"Extract the whole zip again, then open AI-Melee.exe from the extracted folder.",
+                L"AI-Melee", MB_OK | MB_ICONERROR);
         }
         return 1;
     }

@@ -1,7 +1,7 @@
 name: AI-Melee agent on Windows
 
-# The Python side of AI-Melee on a real Windows machine, set up the way a player's is (README-AI-Melee.txt):
-# python.org's Python 3.12 and `pip install numpy uv`, and no Git (Windows doesn't come with it). Then
+# The Python side of AI-Melee on a real Windows machine, set up the way a player's is: the download's own
+# Python (bundle_python.sh: Python 3.12 with Tk, numpy, uv), and no Git (Windows doesn't come with it). Then
 # what play.py does on a first run: slippi-ai's environment (play.ensure_slippi_env, with Git hidden),
 # medium-v2 (play.ensure_slippi_model) and its timing probe (play.probe_slippi); slippi_agent's live-loop
 # tests against a fake game over loopback TCP, as on Windows; a few steps of Gomi's Falco training
@@ -36,22 +36,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5  # only for bundle_python.sh's pip download
         with:
           python-version: '3.12'
 
-      - name: A player's tools (README-AI-Melee.txt step 2)
-        run: python -m pip install numpy uv
+      - name: The download's own Python (bundle_python.sh)
+        shell: bash
+        run: PYTHON=python ./bundle_python.sh windows .
+
+      - name: Its Tk window, numpy and uv
+        run: |
+          python\python.exe -c "import tkinter, numpy; r = tkinter.Tk(); r.update(); r.destroy(); print(numpy.__version__)"
+          python\python.exe -c "import play; print(play.uv_command())"
 
       - name: slippi-ai's environment, as play.py sets it up, without Git
         run: |
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '\\Git\\' }) -join ';'
           if (Get-Command git -ErrorAction SilentlyContinue) { throw "git is still on PATH" }
-          python -c "import play, sys; p = play.ensure_slippi_env(); print('slippi-env python:', p); sys.exit(0 if p else 1)"
+          python\python.exe -c "import play, sys; p = play.ensure_slippi_env(); print('slippi-env python:', p); sys.exit(0 if p else 1)"
 
       - name: medium-v2 and its timing probe, as play.py does
         run: |
-          python -c "import play, sys; m = play.ensure_slippi_model(None); ck = play.probe_slippi(play.slippi_python(), m) if m else None; print('model:', m, 'ckinds:', ck); sys.exit(0 if ck else 1)"
+          python\python.exe -c "import play, sys; m = play.ensure_slippi_model(None); ck = play.probe_slippi(play.slippi_python(), m) if m else None; print('model:', m, 'ckinds:', ck); sys.exit(0 if ck else 1)"
 
       - name: slippi-ai plays (slippi_agent loop tests), and Gomi's Falco trains from medium-v2
         run: |
@@ -62,4 +68,4 @@ jobs:
 
       - name: The rest of the agent's tests
         if: always()
-        run: python -m unittest discover -s tests -v
+        run: python\python.exe -m unittest discover -s tests -v

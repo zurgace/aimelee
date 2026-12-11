@@ -19,7 +19,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 IMAGE="docker.io/library/ubuntu:24.04"
-PACKAGES="ca-certificates build-essential pkg-config git ninja-build cmake zip unzip cabextract curl mingw-w64 python3 python3-numpy"
+PACKAGES="ca-certificates build-essential pkg-config git ninja-build cmake zip unzip cabextract curl mingw-w64 python3 python3-numpy python3-pip"
 
 inside() {
     if [[ "${1:-}" == "--install" ]]; then

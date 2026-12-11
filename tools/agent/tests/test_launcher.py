@@ -339,7 +339,7 @@ class WindowsTest(unittest.TestCase):
     def test_exe_source(self):
         c = (AGENT / "windows" / "ai_melee_exe.c").read_text()
         self.assertIn('L"%ls\\\\ai-melee\\\\launcher.py"', c)
-        self.assertIn("pyw.exe", c)
+        self.assertIn('L"%ls\\\\python\\\\pythonw.exe"', c)  # the download's own Python
 
 
 WINDOW_RUN = textwrap.dedent("""

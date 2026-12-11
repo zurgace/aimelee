@@ -10,22 +10,11 @@ port of Melee), slippi-ai (https://github.com/vladfi1/slippi-ai, the newer
 Phillip), libmelee and phillip (https://github.com/vladfi1/phillip, the 2017
 agents).
 
-One-time setup
---------------
-1. Install Python 3.12 (64-bit) from https://www.python.org/downloads/
-   In the first installer screen tick "Add python.exe to PATH", then click
-   "Install Now". (Or, in PowerShell: winget install Python.Python.3.12)
-
-2. Open PowerShell (Start menu, type "powershell") and run:
-
-       py -m pip install numpy uv
-
-3. Keep this folder somewhere you can write to, for example
-   C:\Games\AI-Melee (not inside C:\Program Files).
-
-4. Get Phillip: open https://github.com/vladfi1/phillip, click the green
-   "Code" button, then "Download ZIP". Extract it into this folder, so that
-   this folder contains a "phillip-master" folder next to AI-Melee.exe.
+Setup
+-----
+Nothing to install: AI-Melee's own Python is in the "python" folder. Keep
+this folder somewhere you can write to, for example C:\Games\AI-Melee (not
+inside C:\Program Files).
 
 Playing
 -------
@@ -36,7 +25,8 @@ shortcut" button puts AI-Melee on your desktop and in the Start menu.
 Choose your disc with "Change...", pick your options and press Play.
 ("Play AI-Melee.bat" still works too, with the log in a console window.)
 
-- The first time, choose your disc; the choice is remembered. Then a one-time setup: it converts the 2017 agents, sets up
+- The first time, choose your disc; the choice is remembered. Then a
+  one-time setup: it downloads Phillip and converts his 2017 agents, sets up
   the newer Phillip (slippi-ai, about 2.5 GB) and downloads its model. This
   takes a while; later starts take seconds. Wait for "AI ready".
 - In the game: take P1 (keyboard, or a controller) and pick anyone.
@@ -66,25 +56,23 @@ Options go after the .bat name in a console, for example:
 
     "Play AI-Melee.bat" --quick                  skip the menus
     "Play AI-Melee.bat" --agent delay0/FoxFD     another agent
-    py ai-melee\play.py --help                   every option
+    python\python.exe ai-melee\play.py --help    every option
 
 Troubleshooting
 ---------------
 - "Windows protected your PC": the build is not code-signed. Click
   "More info", then "Run anyway".
-- "Python was not found": install Python as in step 1 and tick the PATH box.
 - A firewall prompt for melee.exe: the agent connection only listens on
   127.0.0.1 (this computer); allowing or cancelling makes no difference to
   it. Netplay needs it allowed.
 - The game itself will not start or shows a black screen: update your GPU
   driver, then run game\RUN-AND-LOG.bat and read game\melee-pc.log.
-- AI-Melee.exe says it needs Python: install it as in step 1, with "Add
-  python.exe to PATH" ticked.
+- AI-Melee.exe can't find its Python: extract the whole zip again and start
+  AI-Melee.exe from the extracted folder.
 - Wrong disc remembered: delete ai-melee\settings.json.
 - A box controller (HayBox, B0XX, Frame1) can't dash: tick "I play on a box
   controller" in the launcher.
-- The launcher doesn't open: run the python.org installer again, choose
-  Modify, tick "tcl/tk and IDLE". Or use "Play AI-Melee.bat".
+- The launcher doesn't open: use "Play AI-Melee.bat" and read its console.
 
 Updating
 --------

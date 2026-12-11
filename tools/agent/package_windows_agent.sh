@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Turns upstream's Windows package (tools/package_windows.sh ->
 # dist/Melee-Windows-x86_64.zip) into dist/AI-Melee-Windows-x86_64.zip: the
-# same game files, moved into game/, plus the Python agent in ai-melee/,
+# same game files, moved into game/, plus the Python agent in ai-melee/, its own
+# Python in python/ (bundle_python.sh: nothing for the player to install),
 # AI-Melee.exe (the one thing to double-click: it opens the launcher window),
-# a console .bat and a short readme. No weights, disc images or Phillip files go in: Phillip
-# is downloaded by the player and the weights are exported on first run.
+# a console .bat and a short readme. No weights, disc images or Phillip files go in: play.py
+# downloads Phillip and exports the weights on first run.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,6 +55,7 @@ cp "${SCRIPT_DIR}"/*.py "${SCRIPT_DIR}/requirements.txt" "${SCRIPT_DIR}/slippi-r
 # Windows tools want CRLF in the files people open by hand.
 sed 's/$/\r/' "${SCRIPT_DIR}/windows/Play AI-Melee.bat" > "${ROOT_IN_ZIP}/Play AI-Melee.bat"
 sed 's/$/\r/' "${SCRIPT_DIR}/windows/README-AI-Melee.txt" > "${ROOT_IN_ZIP}/README-AI-Melee.txt"
+"${SCRIPT_DIR}/bundle_python.sh" windows "${ROOT_IN_ZIP}"
 # The launcher window's icons go beside launcher.py.
 cp "${ROOT_DIR}/platforms/windows/melee.ico" "${ROOT_DIR}/platforms/linux/melee.png" "${ROOT_IN_ZIP}/ai-melee/"
 # AI-Melee.exe: opens the launcher with the windowless Python (windows/ai_melee_exe.c).
@@ -68,4 +70,4 @@ rm -rf "${EXE_BUILD}"
 
 (cd "${STAGE}" && zip -qr9 "${OUT_ZIP}" .)
 echo "=== ${OUT_ZIP} ==="
-unzip -l "${OUT_ZIP}" | grep -E "AI-Melee.exe|game/melee.exe|ai-melee/play.py|ai-melee/launcher.py|Play AI-Melee.bat|README-AI-Melee.txt"
+unzip -l "${OUT_ZIP}" | grep -E "AI-Melee.exe|game/melee.exe|python/pythonw.exe|python/uv.exe|ai-melee/play.py|ai-melee/launcher.py|Play AI-Melee.bat|README-AI-Melee.txt"
