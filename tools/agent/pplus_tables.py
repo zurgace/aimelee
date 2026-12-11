@@ -254,6 +254,7 @@ COMMON = {
     0x64: 204,  # Passive_Ceil -> CEILING_TECH
     0x65: 249,  # Stop_Wall -> BUMP_WALL
     0x66: 250,  # Stop_Ceil -> BUMP_CIELING
+    0x67: 203,  # Wall_Jump -> WALL_TECH_JUMP (Melee's nearest: a jump off a wall)
     0x72: 244,  # Pass -> PLATFORM_DROP
     0x73: 252,  # Cliff_Catch_Move -> EDGE_CATCHING
     0x74: 252,  # Cliff_Catch -> EDGE_CATCHING
@@ -320,6 +321,43 @@ SPECIALS = {
            0x39: 360, 0x1E0: 361, 0x1E1: 363, 0x3B: 362,  # SpecialLwStart/Loop/End/Hit
            0x3A: 365, 0x2E: 366, 0x2F: 368, 0x3C: 367},  # SpecialAirLwStart/Loop/End/Hit
     0x11: {0x1CE + i: 341 + i for i in range(32)},  # Marth: SpecialNStart (341) .. SpecialAirLwHit (372)
+    # Medium-v2's others seen in the replays: Brawl's order differs from Melee's, so each motion is
+    # placed by the sequences it shows up in (stick at entry, ground or air, before and after).
+    # Fewer games: only the motions seen are listed.
+    0x09: {  # Captain Falcon
+        0x1CE: 346, 0x1CF: 346, 0x1D0: 347, 0x1D1: 347,  # SpecialN, SpecialAirN (punch, turned)
+        0x1D2: 348, 0x1D3: 349, 0x1D4: 350, 0x1D5: 351,  # SpecialSStart/S, SpecialAirSStart/S
+        0x1D7: 353,  # SpecialAirHi (dive)
+        0x1DA: 356, 0x1DB: 357, 0x1DC: 358,  # SpecialLw, SpecialLwEnd, SpecialAirLw (kick)
+        0x1DD: 360, 0x1DF: 359,  # SpecialAirLwEndAir, SpecialAirLwEnd (an air kick's landing)
+    },
+    0x03: {  # Samus
+        0x1D1: 342, 0x1D0: 343, 0x1CF: 344, 0x1CE: 345,  # SpecialNStart/Hold/Cancel, SpecialN
+        0x1C: 344, 0x1D3: 346, 0x1D2: 347,  # (air cancel), SpecialAirNStart, SpecialAirN
+        0x1D4: 348, 0x1D6: 349, 0x1D5: 350, 0x1D7: 351,  # SpecialS(Smash), SpecialAirS(Smash)
+        0x1D9: 353,  # SpecialAirHi (screw attack)
+        0x1DA: 354, 0x1DD: 355,  # SpecialLwBomb, SpecialAirLwBomb
+    },
+    0x0C: {  # Peach: P+'s float is a status of its own (0x11E), its aerials the common motions
+        0x1DE: 341,  # FloatFallF
+        0x62: 343, 0x63: 344, 0x64: 345, 0x65: 346, 0x66: 347,  # FloatAttackAirN/F/B/Hi/Lw
+        0x1DA: 366,  # SpecialAirN (Toad)
+        0x1D5: 362, 0x1D6: 363, 0x1D7: 363, 0x1D8: 363,  # SpecialAirHiStart, SpecialAirHiEnd
+        0x1DD: 351,  # SpecialLw (turnip)
+    },
+    0x0E: {  # Sheik
+        0x1CE: 341, 0x1CF: 341, 0x1D0: 343,  # SpecialNLoop (start too), SpecialNEnd (needles)
+        0x1D2: 344, 0x1D3: 345, 0x1D4: 347,  # SpecialAirNStart/Loop/End
+        0x1D6: 349, 0x1D8: 350, 0x1D9: 352, 0x1DB: 353,  # SpecialS/SEnd, SpecialAirS/SEnd (chain)
+        0x1DE: 357, 0x1DF: 359,  # SpecialAirHiStart_0, SpecialAirHi (vanish)
+    },
+    0x08: {  # Luigi
+        0x1CE: 341, 0x1CF: 341,  # SpecialAirN (Melee's one fireball state)
+        0x1D7: 348, 0x1D8: 349, 0x1D9: 351,  # SpecialAirSStart/Hold/End (green missile)
+        0x1D2: (346, 352), 0x1D3: (347, 353), 0x1D4: 345,  # SpecialS, SpecialSMisfire, SpecialSEnd
+        0x1DB: 355, 0x1DC: 35,  # SpecialAirHi, then special fall (DEAD_FALL)
+        0x1DD: 356,  # SpecialLw (cyclone)
+    },
 }
 
 
