@@ -20,10 +20,11 @@ the agent for more than the timeout, and carries on if it dies (play.py
 restarts it).
 
 What it finds by itself:
-  the game      build/melee in a checkout, or melee.exe beside the ai-melee
-                folder of a Windows download (--melee to point elsewhere)
+  the game      build/melee in a checkout, or game/melee(.exe) beside the
+                ai-melee folder of a download (--melee to point elsewhere)
   Phillip       ../phillip beside the checkout, or phillip / phillip-master
-                inside the AI-Melee folder (--phillip)
+                inside the AI-Melee folder, else downloaded once from GitHub
+                into ai-melee/phillip (--phillip)
   your disc     --iso, else $MELEE_DISC, else the one picked last time, else
                 a file dialog asks (the choice is kept in settings.json)
   slippi-ai     on first use: its own Python 3.12 environment (slippi-env/,
@@ -109,6 +110,7 @@ import bridge  # noqa: E402
 import phillip_obs  # noqa: E402  (no numpy needed at import)
 import roster  # noqa: E402
 
+PHILLIP_ZIP = "https://github.com/vladfi1/phillip/archive/114aea4c446b31359c5637b271db52b200440caa.zip"
 UV_EXPORT = ["--python", "3.11", "--with", "tensorflow-cpu==2.13.*", "--with", "attrs"]
 PIP = "py -m pip install" if WINDOWS else "python3 -m pip install"
 
@@ -145,19 +147,43 @@ def find_melee(explicit):
          "folder, next to the game folder. Or pass --melee <path to melee(.exe)>.")
 
 
-def find_phillip(explicit, agent):
+def find_phillip(explicit, agent, download=False):
     candidates = [Path(explicit)] if explicit else [
-        ROOT.parent / "phillip", BUNDLE / "phillip", BUNDLE / "phillip-master",
+        HERE / "phillip", ROOT.parent / "phillip", BUNDLE / "phillip", BUNDLE / "phillip-master",
         BUNDLE.parent / "phillip", BUNDLE.parent / "phillip-master"]
     # Windows' Extract All makes phillip-master\phillip-master.
     candidates += [c / c.name for c in candidates]
     for c in candidates:
         if (c / "agents" / agent / "params").is_file():
             return c
+    if download and not explicit and not (HERE / "phillip").exists() and download_phillip(HERE / "phillip"):
+        return find_phillip(None, agent)
     where = "\n  ".join(str(c) for c in candidates)
     fail(f"cannot find Phillip's agent '{agent}'. Looked in:\n  {where}\n"
          "Get it from https://github.com/vladfi1/phillip (git clone, or Code > Download ZIP and "
          "extract it next to this folder), or pass --phillip <folder>.")
+
+
+def download_phillip(dest):
+    """GitHub's zip of Phillip's pinned commit, extracted to dest. True when it worked."""
+    import urllib.request
+    import zipfile
+
+    print("play: downloading Phillip's 2017 agents from GitHub (first run only) ...", flush=True)
+    part = dest.with_name(dest.name + ".part")
+    shutil.rmtree(part, ignore_errors=True)
+    try:
+        with urllib.request.urlopen(PHILLIP_ZIP, timeout=60) as r, tempfile.TemporaryFile() as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+            zipfile.ZipFile(f).extractall(part)
+        (top,) = part.iterdir()  # phillip-<commit>/
+        top.rename(dest)
+        return True
+    except (OSError, ValueError, zipfile.BadZipFile) as e:
+        print(f"play: could not download Phillip ({e})", flush=True)
+        return False
+    finally:
+        shutil.rmtree(part, ignore_errors=True)
 
 
 def pick_disc_dialog():
@@ -194,6 +220,9 @@ def find_disc(explicit, settings):
 
 
 def uv_command():
+    bundled = Path(sys.executable).with_name("uv.exe" if WINDOWS else "uv")  # the download's own
+    if bundled.is_file():
+        return [str(bundled)]
     uv = shutil.which("uv")
     if uv:
         return [uv]
@@ -443,7 +472,7 @@ def main():
     if args.gomi and args.agent is not None:
         fail("--gomi takes over P2 by itself: leave out --agent")
     if not args.gomi or args.quick:  # Gomihyu alone needs no Phillip
-        args.phillip = find_phillip(args.phillip, args.agent or "FalconFalconBF")
+        args.phillip = find_phillip(args.phillip, args.agent or "FalconFalconBF", download=True)
     disc = find_disc(args.iso, settings)
     python = sys.executable
     agent_script = HERE / "agent.py"
@@ -522,6 +551,9 @@ def main():
 
     who = "Gomihyu" if args.gomi else args.agent or "Phillip's agents"
     print(f"play: {melee} with {who} on P{args.port}; disc {disc}", flush=True)
+    lib = melee.parent / "lib"  # the Linux download's own libusb, as its run.sh would
+    if lib.is_dir():
+        env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [str(lib), env.get("LD_LIBRARY_PATH")]))
     game = subprocess.Popen([str(melee), str(disc)], cwd=str(melee.parent), env=env)
     agent_cmd = [python, str(agent_script), *agent_source, "--socket", sock, "--epsilon", str(args.epsilon)]
     if agent_script.name == "agent.py":

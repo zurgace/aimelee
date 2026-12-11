@@ -9,3 +9,6 @@ slippi-env/
 ai-melee.log
 # Gomihyu's lessons, scoreboard and match log (per machine)
 gomi/
+# Phillip, when play.py downloads it (no ../phillip checkout)
+phillip/
+phillip.part/

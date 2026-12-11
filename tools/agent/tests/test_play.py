@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 from pathlib import Path
 
@@ -115,6 +116,28 @@ class PlayDiscoveryTest(unittest.TestCase):
             self.assertNotEqual(r.returncode, 0)
             self.assertIn("github.com/vladfi1/phillip", r.stderr)
             self.assertIn("Download ZIP", r.stderr)
+
+
+class PhillipDownloadTest(unittest.TestCase):
+    def test_downloads_phillip_once_when_missing(self):
+        """No Phillip anywhere: play.py extracts GitHub's zip of it into ai-melee/phillip, once."""
+        sys.path.insert(0, str(AGENT))
+        import play
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("phillip-114aea4/agents/FalconFalconBF/params", '{"char": "falcon"}')
+        with tempfile.TemporaryDirectory() as tmp:
+            here = Path(tmp) / "AI-Melee" / "ai-melee"
+            here.mkdir(parents=True)
+            with mock.patch.object(play, "HERE", here), mock.patch.object(play, "BUNDLE", here.parent), \
+                    mock.patch.object(play, "ROOT", Path(tmp) / "repo"), \
+                    mock.patch("urllib.request.urlopen", return_value=io.BytesIO(buf.getvalue())) as get, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                for _ in range(2):
+                    self.assertEqual(play.find_phillip(None, "FalconFalconBF", download=True), here / "phillip")
+            get.assert_called_once()
+            self.assertEqual([p.name for p in here.iterdir()], ["phillip"])  # nothing half-done left
 
 
 class SuperviseTest(unittest.TestCase):
