@@ -31,12 +31,12 @@ for _name, _base, _chain, _size in BLOCKS:
     _off += _size
 LAYOUT["bytes"] = BLOCK = _off
 AT = {b["name"]: b["offset"] for b in LAYOUT["blocks"]}
-FT = {1: 0x13, 2: 0x2C}     # Falco (playable), Wolf (Fox's stand-in, not playable)
+FT = (0x13, 0x2C)       # Falco (playable), Wolf (Fox's stand-in, not playable)
 
 
-def fighter(i, port):
+def fighter(i, port, ft=FT):
     b = bytearray(BLOCK)
-    struct.pack_into(">I", b, AT["fighter"] + 0x110, FT[port])
+    struct.pack_into(">I", b, AT["fighter"] + 0x110, ft[port - 1])
     struct.pack_into(">f", b, AT["owner"] + 0x24, 0.5 * i * port)
     struct.pack_into(">ff", b, AT["posture"] + 0x0C, 10.0 * port, 0.0)
     struct.pack_into(">f", b, AT["posture"] + 0x40, 1.0 if port == 1 else -1.0)
@@ -52,7 +52,7 @@ def pad(i, port):
     return bytes(p)
 
 
-def replay(n=24, stage=1):
+def replay(n=24, stage=1, ft=FT):
     body = struct.pack("<8sHHI", brep_read.MAGIC, 1, 0, 32) + bytes(16)
     info = {"v": 1, "stageId": stage, "rules": {"timeMinutes": 8},
             "players": [{"port": 1, "characterId": 0x15, "connectCode": "OWNR#1", "displayName": "one"},
@@ -64,7 +64,7 @@ def replay(n=24, stage=1):
     body += chunk(b"FRMS", raw + struct.pack(f"<{n}I", *range(n)) + struct.pack("<H", 0), deflate=True)
     raw = struct.pack("<IIB3xI", 0, n, 3, BLOCK)
     for port in (1, 2):
-        raw += xor_chain([fighter(i, port) for i in range(n)])
+        raw += xor_chain([fighter(i, port, ft) for i in range(n)])
     body += chunk(b"FTRM", raw, deflate=True)
     end = {"firstFrame": 0, "lastFrame": n - 1, "players": [{"port": 1, "isWinner": True}, {"port": 2}]}
     return body + jchunk(b"ENDG", end)

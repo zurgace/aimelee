@@ -42,7 +42,8 @@ BUTTONS = {"A": 0x100, "B": 0x200, "X": 0x400, "Y": 0x800, "START": 0x1000, "L":
 
 # shortcut: only the fighter fields the P+ -> Melee tables need, at offsets inside FTSP's blocks
 # from Brawl Online's docs/brawl-memory-map.md and BrawlHeaders; pplus_state.py (the live link)
-# owns the full decoding, and session 4 unifies the two.
+# owns the full decoding. pplus_dataset.fields() reads its chains through FTSP instead, and
+# tests/test_pplus_dataset.py holds these offsets to them; use that when more fields are needed.
 FIELDS = {
     "character": ("entry", 0x5C, ">I"),  # gmCharacterKind (the CSS's id, INFO's characterId)
     "ft_kind": ("fighter", 0x110, ">I"),  # ftKind of the active instance (Sheik, Charizard...)
