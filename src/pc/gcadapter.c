@@ -432,3 +432,61 @@ bool pc_gcadapter_raw(int port, uint8_t raw[6], bool* wireless) {
 uint64_t pc_gcadapter_report_count(void) {
     return atomic_load_explicit(&s_reports, memory_order_relaxed);
 }
+
+/* melee --pad-monitor: the adapter alone, no disc or window, for AI-Melee's
+ * Controller window. Lines go to stdout when they change (at most every
+ * 4 ms) and every half second, until stdout closes:
+ *   adapter open|none
+ *   pad <1-4> none
+ *   pad <1-4> wired|wireless <button hex> <raw sx sy cx cy L R> <as the game reads them>
+ * The game's values are origin-relative (parse_slot); the origin is the first
+ * report after the controller appeared, as in the game. */
+int pc_gcadapter_monitor(void) {
+    s_enabled = true;
+    char last[GC_SLOTS][96] = {{0}};
+    uint64_t printed = 0, beat = 0;
+    int was_open = -1;
+    for (;;) {
+        pc_gcadapter_poll();
+        SDL_DelayPrecise(1000000); /* poll() counts its hot-plug retry in 1 ms calls */
+        const uint64_t now = SDL_GetTicksNS();
+        if (now - printed < 4000000ull) {
+            continue;
+        }
+        const bool heartbeat = now - beat >= 500000000ull;
+        bool any = false;
+        if (heartbeat || was_open != (s_dev != NULL)) {
+            was_open = s_dev != NULL;
+            printf("adapter %s\n", was_open ? "open" : "none");
+            any = true;
+        }
+        for (int i = 0; i < GC_SLOTS; i++) {
+            char line[96];
+            uint8_t raw[6];
+            bool wireless = false;
+            PADStatus st;
+            if (pc_gcadapter_raw(i, raw, &wireless) && pc_gcadapter_status(i, &st)) {
+                snprintf(line, sizeof line, "pad %d %s %04x %u %u %u %u %u %u %d %d %d %d %u %u",
+                    i + 1, wireless ? "wireless" : "wired", st.button, raw[0], raw[1], raw[2],
+                    raw[3], raw[4], raw[5], st.stickX, st.stickY, st.substickX, st.substickY,
+                    st.triggerLeft, st.triggerRight);
+            } else {
+                snprintf(line, sizeof line, "pad %d none", i + 1);
+            }
+            if (heartbeat || strcmp(line, last[i]) != 0) {
+                puts(line);
+                memcpy(last[i], line, sizeof line);
+                any = true;
+            }
+        }
+        if (heartbeat) {
+            beat = now;
+        }
+        if (any) {
+            printed = now;
+            if (fflush(stdout) != 0) {
+                return 0; /* the launcher went away */
+            }
+        }
+    }
+}

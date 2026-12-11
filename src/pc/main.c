@@ -283,9 +283,10 @@ static void usage(const char* argv0) {
     fprintf(stderr,
         "usage: %s [--no-card] [--dvd] [disc image (iso/gcm/ciso/rvz/...)]\n"
         "       %s --version | --help\n"
+        "       %s --pad-monitor (GameCube adapter state on stdout, no disc)\n"
         "No disc argument opens the launcher. MELEE_BACKEND, MELEE_VSYNC, MELEE_LOG_FILE,\n"
         "MELEE_DEBUG and the other MELEE_* knobs are documented in README.md.\n",
-        argv0, argv0);
+        argv0, argv0, argv0);
     exit(2);
 }
 
@@ -482,6 +483,8 @@ MELEE_EXPORT int main(int argc, char* argv[]) {
         } else if (strcmp(argv[i], "--version") == 0) {
             printf("melee-pc %s\n", pc_app_version());
             return 0;
+        } else if (strcmp(argv[i], "--pad-monitor") == 0) {
+            return pc_gcadapter_monitor();
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             usage(argv[0]);
         } else if (argv[i][0] == '-') {

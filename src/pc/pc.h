@@ -51,6 +51,8 @@ bool pc_gcadapter_status(int port, struct PADStatus* out);
  * any thread. */
 bool pc_gcadapter_raw(int port, uint8_t raw[6], bool* wireless);
 uint64_t pc_gcadapter_report_count(void);
+/* melee --pad-monitor: prints the adapter's state until stdout closes. */
+int pc_gcadapter_monitor(void);
 
 /* Input latency meter (src/pc/input_poll.c): the 1000 Hz thread stamps each
  * sample; pc_frame_boundary records how old the sample the sim is about to
