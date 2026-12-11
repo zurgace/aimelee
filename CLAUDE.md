@@ -75,6 +75,8 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
 
 ## Where we left off (2026-12-11)
 
+- **Now:** Project+ (P+): slippi-ai and Gomi playing P+ offline in Brawl Online's Dolphin. The plan,
+  its sessions and their notes are in [tools/agent/PPLUS.md](tools/agent/PPLUS.md).
 - **Last work:** v0.11, installing for players who just want to play. Linux: one `curl | sh` line
   (`install.sh`) installs a prebuilt download into `~/.local/share/ai-melee` without sudo, adds
   the app-menu and desktop shortcut and opens the launcher; running it again updates. Windows:
