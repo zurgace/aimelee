@@ -229,7 +229,7 @@ def parse_new(source, p):
 
 # ---------------------------------------------------------------- 3. train
 
-def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=FALCO_NAME, keep=None,
+def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=None, keep=None,
           who="her Falco", what="your Falco games"):
     """Fine-tune on the owner's Falco games; the best model so far is saved as it goes, and a pause (the
     pause file, SIGTERM) saves where it is for the next run to pick up. Other runs (pplus_train) pass the
@@ -246,6 +246,7 @@ def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=FA
         return
     if games is None:
         games = [r for r in rows.values() if falco_game(r, owner) is None]
+    characters = characters or FALCO_NAME
     train_rows, test_rows = split(games)
     p["meta"].write_text(json.dumps(games))
     try:
