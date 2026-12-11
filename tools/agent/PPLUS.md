@@ -91,4 +91,90 @@ Nothing yet.
 
 ### 2. Replays and tables
 
-Nothing yet.
+Done 2026-12-11: `brep_read.py`, `pplus_tables.py`, `pplus_coverage.py`, their tests (synthetic
+`.brep` only). Measured on the owner's 98 local replays (P+ v3.2.1, Brawl Online Dolphin v0.2.42,
+all 1v1, ports 1 and 2); aggregates only below.
+
+**Reader.** All 98 parse with no error: every chunk's CRC, the trailer, FRMS and FTRM frames
+contiguous and equal in number, and ENDG's `firstFrame`/`lastFrame` the FRMS range (frames count
+from 0 at `startFrame`). FTSP is the same 2256-byte layout in all. The decoded fields (`FIELDS` in
+`brep_read.py`, marked `shortcut:`: `pplus_state.py` owns the full decoding) match on all 196
+fighter tracks: `entry+0x5C` is INFO's `characterId`, and the last frame's `owner+0x34` stocks and
+`owner+0x24` damage are ENDG's. Ground or air is `situation+0x2C` (BrawlHeaders'
+soSituationModuleImpl `m_kind`): 0 ground, 1 ledge, 2 air, 5 seen around KOs. Pads stay raw
+(`pad_fields`: buttons, signed stick bytes, trigger bytes).
+
+**Action states** (`python3 pplus_coverage.py ~/"Brawl Online"`, share of frames whose status maps):
+
+| Fighter | Frames | Mapped | | Fighter | Frames | Mapped |
+|---|---|---|---|---|---|---|
+| Falco | 813,587 | 100.00% | | Lucas | 41,468 | 88.43% |
+| Marth | 306,502 | 100.00% | | Roy | 25,876 | 95.58% |
+| Mario | 206,161 | 97.21% | | Ivysaur | 23,192 | 76.07% |
+| Wolf | 161,444 | 91.54% | | Sheik | 15,230 | 100.00% |
+| Captain Falcon | 127,890 | 100.00% | | Luigi | 14,056 | 99.69% |
+| Link | 109,795 | 90.57% | | Ike | 12,722 | 96.20% |
+| Wario | 75,142 | 93.86% | | Pit | 12,343 | 93.15% |
+| Samus | 73,766 | 99.95% | | Squirtle | 12,158 | 90.72% |
+| Bowser | 65,408 | 89.75% | | Sonic | 10,912 | 96.11% |
+| Peach | 58,377 | 99.33% | | Toon Link | 9,325 | 93.21% |
+| Fox | 29,159 | 100.00% | | Meta Knight | 7,733 | 96.83% |
+
+All 22 fighters: 97.43% of 2,212,246 frames. Every common status (below 0x112) seen maps, both
+players', except Brawl-only moves (tethers 0x7F-0x81, Pit's glide 0x84-0x88). What is left is the
+specials of fighters not yet in `SPECIALS`. Fox's, Falco's and Marth's special motions keep Melee's
+order from motion 0x1CE (Melee's 341), which their sequences confirm (start, loop, end; ground,
+air); P+'s Falco has a reflector of his own (other motions, its hit in status 0x118). Falcon's,
+Samus's, Peach's (P+'s float is status 0x11E), Sheik's and Luigi's do not keep that order: placed
+one by one from their sequences, seen motions only. Melee's ids are the decomp's
+(`src/melee/ft/kinds/*/forward.h`).
+
+**Stages.** P+ side: the extremes of grounded x at the main platform's height (`EDGE_GROUND_POSITION`'s
+measure) and the heights fighters stood at; Melee side: libmelee's `melee.stages`. Transform
+`x' = sx·x + ox`, `y' = sy·y + oy` (`pplus_tables.stage_transform`):
+
+| P+ stage (id) | Edges | Ground y | Platform used | Melee stage | sx, ox, sy, oy |
+|---|---|---|---|---|---|
+| Battlefield (1) | ±68.40 | 0 | 54.40 (top) | Battlefield | identity |
+| Final Destination (2) | ±85.55 | 0 | none | Final Destination | 1.0002, 0, 1, 0 |
+| Pokémon Stadium 2 (46) | ±89.09 | -0.80 | 26.30 (side) | Pokémon Stadium | 0.9850, 0, 0.9225, +0.738 |
+| Dream Land (45) | ±77.28 | 0 | 51.40 (top) | Dream Land | ~identity |
+| Fountain of Dreams (31) | ±63.35 | 0 | 43.80 (top) | Fountain of Dreams | 1, 0, 0.9760, 0 |
+| Yoshi's Story (42) | ±56.0 | -5.0 (centre) | 37.0 (top) | Yoshi's Story | 1, 0, 1, +5.0 |
+| Temple of Time (9) | ±64.60 | 0 | 27.10 (side) | Battlefield, approx. | 1.0588, 0, 1.0037, 0 |
+| Smashville (33) | -69.06 / 70.25 | 0.1 | moving | Battlefield, approx. | 0.9820, -0.584, 1, -0.1 |
+| Green Hill Zone (35) | ±60.0 | -20.0 | none | Final Destination, approx. | 1.4261, 0, 1, +20 |
+| Frigate Husk (12) | ±78.87 | 0 | one, centre | Final Destination, approx. | 1.0849, 0, 1, 0 |
+| Luigi's Mansion (4) | ±80.55 | 48.8 | 74.4 (side) | Pokémon Stadium, approx. | 1.0894, 0, 0.9766, -47.66 |
+| Delfino's Secret (3) | ±80.54 | 48.8 | 74.4 (side) | Battlefield, approx. | 0.8493, 0, 1.0625, -51.85 |
+| Bowser's Castle (6) | ±63.30 | 0 | uneven | Fountain of Dreams, approx. | 1.0008, 0, 1, 0 |
+| Yoshi's Island (13) | -56.81 / 59.65 | 11.6 | 60.8 (top) | Yoshi's Story, approx. | 0.9617, -1.366, 0.8537, -9.90 |
+| Wario Land (28) | ±58.23 | 11.6 | 36.5 (side) | Yoshi's Story, approx. | 0.9617, 0, 0.9418, -10.93 |
+| Sky Sanctuary Zone (67) | -78.85 / 78.55 | 0 | uneven | Dream Land, approx. | 0.9818, +0.147, 1, 0 |
+
+P+'s Battlefield, Final Destination and Dream Land are Melee's within 0.03 (platform edges too: BF
+sides 20-57.6, top ±18.8; DL sides 31.7-61.4). Pokémon Stadium 2 is 1.5% wider with platforms 2.1
+higher and its floor at -0.8; Fountain's top platform is 43.80 (Melee 42.75); Yoshi's Story is
+Melee's lowered by 5. Ledge hanging (Cliff_Wait) puts fighters about 2-3 outside the edge (BF: ±70.7,
+libmelee's ledge 71.3), by character; not used for the transform.
+
+**Units.** Shield: P+'s codeset sets Max Shield Strength to 60 (`Injects/Fighter/Constants.asm`,
+"[50->60]"), Melee's value, so it passes unchanged. Jumps left: Melee's is max jumps - jumps used
+(`src/pc/slp.c`); Brawl's instance work int `Jump_Count` counts jumps used, the ground one included,
+against the fighter's total jumps (P+'s grab code reads it at `[fighter+0xD0]+0x3B0`), so
+`jumps_left(used, total)`. Neither value is in the replays' blocks: the live link reads them.
+
+**Still unknown:**
+
+- Stages never played in these replays (45 of P+'s 61) have no transform: `stage_transform` gives
+  None. The approximate stages' Melee choices are by width and platforms; moving or uneven
+  platforms (Smashville, Fountain's sides, Bowser's Castle, Sky Sanctuary) are not lined up.
+- Specials of medium-v2's Ice Climbers, Jigglypuff, Pikachu and Yoshi (in no replay here), and
+  of every fighter not in `SPECIALS`; Falcon's ground dive, dive catch and throw, Peach's bomber,
+  Sheik's transform and Samus's ground screw attack (not seen).
+- Choices by nearest action, not checked in Melee: a dead fighter's direction (always
+  `DEAD_DOWN`), `Standby` between a KO and the respawn (`DEAD_DOWN`), Brawl's one Rebirth status
+  (`ON_HALO_WAIT`, no descent), `Turn_Dash` as `TURNING`, wall jumps as `WALL_TECH_JUMP`, Brawl's
+  separate smash charge statuses folded into Melee's smash.
+- Jump_Count's exact behaviour (when it resets, what a walk-off does), the shield work float's
+  address, and the stick calibration: the live link's.
