@@ -99,6 +99,9 @@ class StageTest(unittest.TestCase):
         _, _, tr = t.stage_transform(0x1D)  # Distant Planet: off centre, wider than Pokemon Stadium
         self.assertAlmostEqual(t.to_melee_xy(tr, -89.25, 0.0)[0], -87.75, places=3)
         self.assertAlmostEqual(t.to_melee_xy(tr, 92.41, 26.12)[1], 25.0, places=3)
+        melee_stage, _, tr = t.stage_transform(0x48)  # Bell Tower: no platform
+        self.assertEqual((melee_stage, tr[2:]), (t.FINAL_DESTINATION, (1.0, 0.0)))
+        self.assertIsNone(t.stage_transform(0x22))  # Shadow Moses Island: walls, not measured
 
 
 class UnitTest(unittest.TestCase):
