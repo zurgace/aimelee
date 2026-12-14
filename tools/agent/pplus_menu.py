@@ -40,9 +40,12 @@ def css_icon(roster, css_id):
         row += 1
 
 
-def sss_icon(position):
-    """A stage icon on the SSS page: rows of 7, 6.4 apart from x -18.8, rows 5.05 apart from y -5."""
-    return -18.8 + 6.4 * (position % 7), -5.0 - 5.05 * (position // 7)
+def sss_icon(position, count=21):
+    """A stage icon on an SSS page of `count` stages: rows of 7, 6.4 apart from x -18.8, rows 5.05
+    apart from y -5; a short last row centred (page 2's 5, seen live)."""
+    row = position // 7
+    shift = (7 - min(7, count - 7 * row)) / 2
+    return -18.8 + 6.4 * (position % 7 + shift), -5.0 - 5.05 * row
 
 
 def stage_position(pages, kinds, stage_kind):
@@ -183,7 +186,7 @@ class Menu:
 
     def pick_stage(self, stage_kind, pages, kinds, port=0):
         page, pos = stage_position(pages, kinds, stage_kind)
-        target = sss_icon(pos)
+        target = sss_icon(pos, pages[0x28 * page])
         cursor = lambda: (pplus_state._f32(self.v["sss.x"]), pplus_state._f32(self.v["sss.y"]))  # noqa: E731
         on_page_button = lambda: self.v["sss.item"] == PAGE_ITEM and all(  # noqa: E731
             abs(c - t) < 1.5 for c, t in zip(cursor(), PAGE_BUTTON))
