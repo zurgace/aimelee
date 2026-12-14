@@ -171,6 +171,9 @@ class DeriveTest(unittest.TestCase):
         self.assertEqual(T.jumps_left(used[9], 2), 0)
         _, used = self.run_([(0, g, 0), (0x0B, a, 0), (0x0D, a, 0), (0x0D, a, 5), (0x0D, a, 0)])
         self.assertEqual(used, [0, 1, 2, 2, 3])                   # Meta Knight's and Pit's FLY jumps
+        # Jigglypuff as traced live: a jump, then Fly restarted five times uses all six of hers.
+        _, used, _ = self.run_([(0, g, 0), (0x0B, a, 0)] + [(0x0D, a, f) for _ in range(5) for f in (0, 4)])
+        self.assertEqual([T.jumps_left(u, D.TOTAL_JUMPS[0x25]) for u in used[1::2]], [5, 4, 3, 2, 1, 0])
 
     def test_an_up_b_spends_every_jump_from_its_first_frame(self):
         g, a = T.GROUND, T.AIR

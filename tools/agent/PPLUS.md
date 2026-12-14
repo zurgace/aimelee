@@ -757,6 +757,120 @@ attacks and jumps (`ledge.py`). Both scripts are in the session's notes, outside
 - The shield-hit fit is from 17 hits by Fox, Marth and Falco; other fighters' hits are untested.
 - The ledge's slow options were not done live (the replays stand in).
 
+### 7. More fighters and multi-jumpers
+
+Done 2026-12-14 on the owner's CachyOS machine (Brawl Online's Dolphin v0.2.44, P+ v3.2.1, NTSC-U
+Rev 2). Other sessions' Dolphins and a training run shared the machine: load 4 to 18 on 16 CPUs.
+
+**How the fighters were read** (a scratch script, not in the repo):
+
+- `pplus_link.Link(audio=False)`, then `Menu.start_match({0: a, 1: b}, FD)` with two CSS ids. The
+  CSS id is the one `pick_character` placed the token on (`css{p}.under`); ftKind and total jumps
+  are the match's (`pplus_state`).
+- Then 900 frames with X held 2 frames in every 12 on both ports: each fighter jumps until it has
+  none left, falls, lands and goes again. Every frame's fighters were written out.
+- Two ports a match: with ports 3 and 4 plugged in (`SIDevice2/3=6`), the open-loop `to_css` on
+  this branch stopped at the main menu (`muMenuMa`) in 2 boots of 2. With two ports it stopped
+  there in 9 boots of 41 (fighter reads and smoke runs alike, load 4 to 10); those were retried.
+  Section 9's `to_css` reads the cursors.
+
+**The AI's fighters** (medium-v2's veterans; Falco, Fox and Marth from section 3):
+
+| Fighter | CSS id | ftKind | Total jumps | Offered |
+|---|---|---|---|---|
+| Falco | 0x13 | 0x13 | 2 | yes (session 3) |
+| Fox | 0x07 | 0x06 | 2 | yes (session 3) |
+| Marth | 0x11 | 0x11 | 2 | yes (session 3) |
+| Captain Falcon | 0x0A | 0x09 | 2 | yes |
+| Luigi | 0x09 | 0x08 | 2 | yes |
+| Peach | 0x0D | 0x0C | 2 | yes |
+| Samus | 0x03 | 0x03 | 2 | yes |
+| Sheik | 0x0F | 0x0E | 2 | yes |
+| Jigglypuff | 0x23 | 0x25 | 6 | yes |
+| Pikachu | 0x08 | 0x07 | 2 | yes |
+| Yoshi | 0x05 | 0x04 | 2 | yes |
+| Ice Climbers | 0x10 | 0x0F | 2 | no: Nana isn't read from P+ |
+
+In the Ice Climbers' match, no fighter `pplus_state` reads was Nana (0x10): their port showed Popo
+(0x0F) only, every frame. medium-v2 was trained with Nana's state beside Popo's.
+
+**Every other fighter on the character select** (CSS id → ftKind, total jumps):
+
+- **More than two jumps:** Kirby 0x06 → 0x05, 6; Meta Knight 0x16 → 0x16, 4; Pit 0x17 → 0x17, 4;
+  King Dedede 0x1F → 0x20, 4; Charizard 0x2A → 0x1D, 3 (and Jigglypuff's 6 above).
+- **Two:** Mario 0x00 → 0x00; Donkey Kong 0x01 → 0x01; Link 0x02 → 0x02; Zero Suit Samus 0x04 →
+  0x18; Ness 0x0B → 0x0A; Bowser 0x0C → 0x0B; Zelda 0x0E → 0x0D; Mr. Game & Watch 0x12 → 0x12;
+  Ganondorf 0x14 → 0x14; Wario 0x15 → 0x15; Olimar 0x18 → 0x19; Lucas 0x19 → 0x1A; Diddy Kong
+  0x1A → 0x1B; Lucario 0x20 → 0x21; Ike 0x21 → 0x22; R.O.B. 0x22 → 0x23; Toon Link 0x24 → 0x29;
+  Wolf 0x25 → 0x2C; Snake 0x26 → 0x2E; Sonic 0x27 → 0x2F; Squirtle 0x2B → 0x1E; Ivysaur 0x2C →
+  0x1F; Roy 0x2D → 0x27; Mewtwo 0x2E → 0x26; Knuckles 0x30 → 0x2D. Every ftKind is the fighter
+  `pplus_tables.CHARACTERS` names.
+- **0x29 is Random:** three boots gave Toon Link, Zero Suit Samus and Sonic.
+- The icon order (`pplus_menu.ROSTER`, 43 bytes): `00 09 0d 15 05 0c 01 1a 0a 07 13 25 02 24 0e 0f
+  14 08 23 2e 2b 2c 2a 20 03 04 0b 19 06 16 1f 11 2d 21 12 22 10 17 29 18 26 27 30`.
+
+**Jumps used on multi-jumpers.**
+
+- Two-jumpers go Jump (0x0B), then Jump_Aerial (0x0C). Every multi-jumper's aerial jumps are Fly
+  (0x0D), each further one a restart of it (motion frame back to 0); Pit's can also start from Fall.
+- `jumps_used` counts up to the total, then stays there until the landing.
+- `derive()` against the live values, on the same status, situation and motion-frame sequence:
+  jumps left agree on all 18,000 frames (20 fighters × 900). Each multi-jumper ran out of jumps
+  3 to 7 times. So `derive()`'s counting is unchanged.
+- `pplus_dataset.TOTAL_JUMPS` now holds the live totals: Kirby and Jigglypuff 6 (2 before), Meta
+  Knight and Pit 4 (3 before), King Dedede 4 (2), Charizard 3 (2). Section 4's "2, except Meta Knight
+  and Pit at 3" is out of date: rebuilt data gives Meta Knight's and Pit's sides one more jump left.
+
+**Offered** (`pplus_agent.AI_CHARACTERS`, the CSS constants in `pplus_menu`, `play.py --character`,
+the launcher's P+ list): `falcon`, `luigi`, `peach`, `samus`, `sheik`, `puff`, `pikachu`, `yoshi`.
+The smoke check's `--opponent` follows `AI_CHARACTERS`, and its "total jumps read" expects
+`TOTAL_JUMPS` for both fighters. The launcher's window tests need `xvfb-run`, which this machine
+lacks; its option tests ran.
+
+**Smoke runs** (`pplus_agent.py --model medium-v2 --smoke --character X`, P1 an idle Fox, one at a
+time; traces in the session's scratchpad):
+
+| AI | Stage | Result | P1's stocks taken | AI's stocks lost | Frames missed | Step p99 | Load at GO |
+|---|---|---|---|---|---|---|---|
+| Captain Falcon | FD | PASS 9/9 | 4 in 113 s | 1 | 0 | 5.4 ms | 4.9 |
+| Luigi | FD | PASS 9/9 | 4 in 80 s | 0 | 0 | 5.9 ms | 4.4 |
+| Peach | FD | PASS 9/9 | 4 in 136 s | 0 | 0 | 5.4 ms | 5.8 |
+| Samus | Battlefield | PASS 9/9 | 4 in 70 s | 0 | 0 | 5.4 ms | 9.7 |
+| Sheik | FD | PASS 9/9 | 4 in 132 s | 1 | 0 | 5.8 ms | 5.4 |
+| Jigglypuff | FD | PASS 9/9 | 4 in 147 s | 0 | 0 | 5.3 ms | 5.7 |
+| Pikachu | Battlefield | PASS 7/7 | 3 in 240 s | 0 | 0 | 5.5 ms | 8.0 |
+| Yoshi | FD | PASS 9/9 | 4 in 114 s | 0 | 0 | 5.5 ms | 9.4 |
+
+- Pikachu's match never reached game set within 240 s, so the restart checks were skipped.
+- Earlier runs of Luigi (Battlefield) and Peach failed only the two timing checks: 2.2% and 6%
+  of frames missed, p99 23 and 26 ms. The load rose to 18 during them (another session's
+  200%-CPU Python and two other Dolphins). Rerun at load 4 to 6, both missed none.
+- Captain Falcon's and Sheik's first boots stopped in `to_css` (above) and were retried.
+- Sheik stayed Sheik (ftKind 0x0E) on every frame: no transform.
+
+**Unmapped statuses** (the AI's own specials, which it then reads as standing or falling):
+
+- **Jigglypuff:** 9.7% of her frames. Rest (status 0x115, motions 0x1E7-0x1EA): 878 frames. Sing
+  (0x114, 0x1E5): 11.
+- **Pikachu:** 4.9%. Statuses 0x112 to 0x11C, motions 0x1CE to 0x1DD. The most: 0x118/0x1DC 179,
+  0x114/0x1DB 152, 0x115/0x1DD 87, 0x117/0x1DB 80.
+- **Yoshi:** 8.1%. 0x114/0x1DA 279, 0x114/0x1DB 127, 0x112/0x1D1 99, 0x11F/0x1DE 39, 0x11E/0x1DD 19,
+  0x112/0x1CE 18.
+- **Luigi:** 0.9%, 0x115/0x1DE: likely his air cyclone (`SPECIALS` has the ground one, 0x1DD).
+- **Peach:** 0.8%, 0x112/0x1D9: likely her ground Toad (`SPECIALS` has the air one, 0x1DA).
+- **Sheik:** 0.6%, 0x119 on motions 0x1D1 and 0x1D5.
+- **Captain Falcon, Samus:** none.
+
+**Still open:**
+
+- `SPECIALS` for Jigglypuff, Pikachu and Yoshi, and the few motions above for Luigi, Peach and
+  Sheik. Each motion needs placing from its sequences, as session 2 did; the owner's replays have
+  no Jigglypuff, Pikachu or Yoshi.
+- **Ice Climbers:** reading Nana.
+- **Sheik's transform:** a down-B would make her Zelda (ftKind 0x0D), whom medium-v2 doesn't play;
+  `play_match` would go on stepping as Zelda. It never happened in the smoke run.
+- No offered fighter has played someone who fights back.
+
 ### 9. Menus
 
 Done 2026-12-14 on the owner's CachyOS machine: Brawl Online's Dolphin v0.2.44, P+ v3.2.1, NTSC-U

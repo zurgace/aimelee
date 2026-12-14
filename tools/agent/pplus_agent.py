@@ -45,8 +45,12 @@ import pplus_tables as T  # noqa: E402
 FIRST_FRAME = -123  # Melee's first frame: slippi-ai's agent resets on it
 RESULTS = "scVsResu"
 # The AI's characters: CSS id and ftKind, each checked live (the token placed, then the match's
-# fighter). medium-v2 plays more P+ veterans; their CSS ids are not checked yet.
-AI_CHARACTERS = {"falco": (pplus_menu.FALCO, 0x13), "fox": (pplus_menu.FOX, 0x06), "marth": (pplus_menu.MARTH, 0x11)}
+# fighter). medium-v2's Ice Climbers are left out: Nana isn't read from P+.
+M = pplus_menu
+AI_CHARACTERS = {"falco": (M.FALCO, 0x13), "fox": (M.FOX, 0x06), "marth": (M.MARTH, 0x11),
+                 "falcon": (M.CAPTAIN_FALCON, 0x09), "luigi": (M.LUIGI, 0x08), "peach": (M.PEACH, 0x0C),
+                 "samus": (M.SAMUS, 0x03), "sheik": (M.SHEIK, 0x0E), "puff": (M.JIGGLYPUFF, 0x25),
+                 "pikachu": (M.PIKACHU, 0x07), "yoshi": (M.YOSHI, 0x04)}
 STAGES = {"bf": pplus_menu.BATTLEFIELD, "fd": pplus_menu.FINAL_DESTINATION}
 # slippi-ai's buttons as pad_set names (it never presses Start).
 BUTTONS = ((bridge.BUTTON_A, "A"), (bridge.BUTTON_B, "B"), (bridge.BUTTON_X, "X"), (bridge.BUTTON_Y, "Y"),
@@ -326,8 +330,11 @@ def smoke(session, args, report):
     p1_0, p1_1 = fighter(first, 0), fighter(last, 0)
     report.check("the AI's fighter", T.playable(me0.ft_kind) and me0.ft_kind == AI_CHARACTERS[args.character][1],
                  f"ftKind {me0.ft_kind:#04x}, total jumps {me0.total_jumps}")
-    report.check("total jumps read", me0.total_jumps == 2 and p1_0.total_jumps == 2,
-                 f"AI {me0.total_jumps}, P1 {p1_0.total_jumps}")
+    import pplus_dataset  # the live totals; numpy, which slippi-ai's Python has
+
+    want = [pplus_dataset.TOTAL_JUMPS.get(f.ft_kind, 2) for f in (me0, p1_0)]
+    report.check("total jumps read", [me0.total_jumps, p1_0.total_jumps] == want,
+                 f"AI {me0.total_jumps}, P1 {p1_0.total_jumps} (expected {want[0]}, {want[1]})")
     report.check("one step a game frame", stats.steps and stats.missed <= len(stats.steps) // 100, stats.line())
     report.check("step under a frame (state to pad_set answered)", percentile(stats.steps, 0.99) < 8,
                  f"p50 {percentile(stats.steps, 0.5):.2f} ms, p99 {percentile(stats.steps, 0.99):.2f} ms")

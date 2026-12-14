@@ -49,6 +49,16 @@ class PadTest(unittest.TestCase):
                          {"port": 1, "buttons": [], "main": [128, 128], "c": [128, 128], "l": 0, "r": 0})
 
 
+class CharactersTest(unittest.TestCase):
+    def test_every_offered_fighter_is_one_medium_v2_plays(self):
+        import pplus_tables as T
+
+        kinds = [ft for _, ft in A.AI_CHARACTERS.values()]
+        self.assertTrue(all(T.playable(ft) for ft in kinds))
+        self.assertEqual(len({css for css, _ in A.AI_CHARACTERS.values()}), len(kinds))
+        self.assertNotIn(0x0F, kinds, "Ice Climbers: Nana isn't read from P+")
+
+
 @unittest.skipIf(melee is None, "needs libmelee (slippi-ai's environment)")
 class GameStateTest(unittest.TestCase):
     def test_what_slippi_ai_reads(self):
