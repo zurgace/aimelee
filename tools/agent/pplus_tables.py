@@ -98,9 +98,11 @@ MELEE_GEOMETRY = {
 
 # P+ stage id -> (Melee stage, exact, the main platform's left and right edge, its height, and
 # (a P+ platform's height, "side" or "top": the Melee platform it lines up with) or None).
-# Measured in the owner's replays: the extremes of grounded x at the main platform's height, and
-# the heights fighters stood at (PPLUS.md "2. Replays and tables"). Not exact: a P+-only stage, as
-# the Melee stage with the nearest width and platforms.
+# The first 16 measured in the owner's replays: the extremes of grounded x at the main platform's
+# height, and the heights fighters stood at (PPLUS.md "2. Replays and tables"). The rest measured
+# live, scripted (PPLUS.md "8. Stages"): a walking fighter teeters 1.60 inside the edge and stands
+# 0.01 above a surface; moving and transforming stages as they are at the start. Not exact: a
+# P+-only stage, as the Melee stage with the nearest width and platforms.
 STAGES = {
     0x01: (BATTLEFIELD, True, -68.40, 68.40, 0.0, (54.40, "top")),
     0x02: (FINAL_DESTINATION, True, -85.55, 85.55, 0.0, None),
@@ -118,6 +120,12 @@ STAGES = {
     0x0D: (YOSHIS_STORY, False, -56.81, 59.65, 11.60, (60.80, "top")),  # Yoshi's Island
     0x1C: (YOSHIS_STORY, False, -58.23, 58.23, 11.60, (36.50, "side")),  # Wario Land
     0x43: (DREAMLAND, False, -78.85, 78.55, 0.0, None),  # Sky Sanctuary Zone
+    # Measured live (PPLUS.md "8. Stages").
+    0x19: (BATTLEFIELD, False, -65.0, 66.0, 0.0, (27.0, "side")),  # Castle Siege, first part: floor 10 right
+    0x47: (BATTLEFIELD, False, -70.2, 70.2, 15.3, (71.0, "top")),  # Golden Temple
+    0x49: (DREAMLAND, False, -78.25, 78.0, 0.35, (52.0, "top")),  # Ceres Space Colony (52 on the right)
+    0x1D: (POKEMON_STADIUM, False, -89.25, 92.41, 0.0, (26.12, "side")),  # Distant Planet
+    0x05: (BATTLEFIELD, False, -66.02, 66.02, 0.0, (30.42, "side")),  # Metal Cavern (one wide platform)
 }
 
 
