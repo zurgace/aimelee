@@ -73,6 +73,7 @@ class GameStateTest(unittest.TestCase):
 class FakeBrain:
     def __init__(self):
         self.frames, self.ports = [], None
+        self.crash_on, self.rebuilt = set(), 0
 
     def supports(self, character):
         return True
@@ -82,7 +83,14 @@ class FakeBrain:
 
     def step(self, gs):
         self.frames.append(gs.frame)
+        if gs.frame in self.crash_on:
+            self.crash_on.discard(gs.frame)
+            raise ValueError("boom")
         return bridge.Pad(button=bridge.BUTTON_B)
+
+    def rebuild(self, port):
+        self.rebuilt += 1
+        return 0.5
 
 
 class FakeWatch:
@@ -105,7 +113,7 @@ class FakeWatch:
 
 @unittest.skipIf(melee is None, "needs libmelee (slippi-ai's environment)")
 class MatchLoopTest(unittest.TestCase):
-    def run_match(self, states, ft_kind=0x13):
+    def session(self, states):
         watch = FakeWatch(states)
         calls = []
         h = types.SimpleNamespace(call=lambda cmd, **kw: calls.append((cmd, kw)))
@@ -113,9 +121,36 @@ class MatchLoopTest(unittest.TestCase):
         link = types.SimpleNamespace(h=h, watch=watch, proc=types.SimpleNamespace(
             poll=lambda: 0 if watch.done else None))
         brain, logs = FakeBrain(), []
-        session = A.Session(brain, link, 1, 0x13, log=logs.append)
+        return A.Session(brain, link, 1, 0x13, log=logs.append), brain, calls, logs
+
+    def run_match(self, states, ft_kind=0x13):
+        session, brain, calls, logs = self.session(states)
         stats, last = session.play_match()
         return brain, calls, stats, logs, last
+
+    def test_a_crash_restarts_the_ai_in_the_same_match(self):
+        f = [fighter(0, 0x06), fighter(1, 0x13)]
+        session, brain, calls, logs = self.session([state(n, f) for n in range(100, 106)]
+                                                   + [state(106, f, game_set=True)])
+        brain.crash_on = {-122}
+        session.match()  # crashes on its second frame
+        self.assertEqual((brain.rebuilt, session.restarts), (1, 1))
+        self.assertIn("the AI crashed", logs[1])
+        self.assertIn("ValueError: boom", logs[1])
+        session.match()  # the rest of the match, from a fresh reset
+        self.assertEqual(brain.frames, [-123, -122, -123, -122, -121, -120])
+        self.assertIn("match over", logs[-1])
+
+    def test_after_too_many_crashes_the_ai_stands_still(self):
+        f = [fighter(0, 0x06), fighter(1, 0x13)]
+        session, brain, calls, logs = self.session([state(n, f) for n in range(100, 120)])
+        session.restarts = A.MAX_RESTARTS
+        brain.crash_on = {-123}
+        session.match()
+        self.assertTrue(session.broken)
+        self.assertEqual(brain.rebuilt, 0)
+        session.match()
+        self.assertEqual(brain.frames, [-123], "no more steps")
 
     def test_one_step_a_frame_from_minus_123_until_game_set(self):
         f = [fighter(0, 0x06), fighter(1, 0x13)]

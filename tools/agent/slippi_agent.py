@@ -179,11 +179,12 @@ def pick_name(state):
 class SlippiBrain:
     """One slippi-ai model, loaded once and reused across matches."""
 
-    def __init__(self, path, async_inference=False):
+    def __init__(self, path, async_inference=False, console_delay=0):
         from slippi_ai import eval_lib, saving
 
         self.eval_lib = eval_lib
         self.path = str(path)
+        self.console_delay = console_delay  # frames the game adds before it shows a pad
         self.state = saving.load_state_from_disk(self.path)
         self.summary = eval_lib.AgentSummary.from_state(self.state)
         self.async_inference = async_inference
@@ -208,11 +209,20 @@ class SlippiBrain:
         self.controller = controller_class()(port)
         self.agent = self.eval_lib.build_agent(
             opponent_port=1 if port != 1 else 2, port=port, controller=self.controller,
-            state=self.state, name=pick_name(self.state), console_delay=0,
+            state=self.state, name=pick_name(self.state), console_delay=self.console_delay,
             async_inference=self.async_inference)
         if self.async_inference:
             self.agent.start()
         return time.perf_counter() - t0
+
+    def rebuild(self, port):
+        """A fresh agent after a crash (the model stays loaded). Returns prepare's seconds."""
+        try:
+            self.stop()
+        except Exception:
+            pass  # a broken agent: build the new one anyway
+        self.agent = None
+        return self.prepare(port)
 
     def start_match(self, port, opponent_port):
         """libmelee ports (1-4)."""

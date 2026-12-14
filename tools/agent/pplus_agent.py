@@ -28,6 +28,7 @@ import random
 import signal
 import sys
 import time
+import traceback
 from collections import Counter
 from pathlib import Path
 
@@ -52,6 +53,9 @@ BUTTONS = ((bridge.BUTTON_A, "A"), (bridge.BUTTON_B, "B"), (bridge.BUTTON_X, "X"
            (bridge.BUTTON_Z, "Z"), (bridge.BUTTON_L, "L"), (bridge.BUTTON_R, "R"), (bridge.BUTTON_UP, "DUP"))
 CLIFF = (0x73, 0x7B)  # Brawl's Cliff_Catch_Move .. Cliff_Jump3
 UNMEASURED_STAGE = (T.BATTLEFIELD, False, (1.0, 0.0, 1.0, 0.0))
+# A pad_set after frame F's state shows in frame F+2 in P+, F+1 in Melee (PPLUS.md "1. Live link").
+CONSOLE_DELAY = 1
+MAX_RESTARTS = 5  # crashes the AI comes back from, as play.py's supervise allows Melee's agent
 
 
 def say(msg):
@@ -124,6 +128,7 @@ class Session:
         self.h, self.w = link.h, link.watch
         self.menu = pplus_menu.Menu(link.h, link.watch)
         self.roster = None
+        self.restarts, self.broken = 0, False
 
     def pad(self, **kw):
         self.h.call("pad_set", **pplus_link.pad_args(self.port, **kw))
@@ -175,6 +180,8 @@ class Session:
         import melee
         import slippi_agent
 
+        if self.broken:
+            return None
         me = fighter(st, self.port)
         them = [f for f in st.fighters if f.port != self.port]
         if len(them) != 1:
@@ -244,6 +251,27 @@ class Session:
             self.pad()
         return stats, st
 
+    def match(self):
+        """play_match; when the AI crashes, Dolphin and the match go on: it comes back with a fresh
+        agent from slippi-ai's first frame, or after MAX_RESTARTS stands still for the session.
+        shortcut: a crash in slippi-ai's inference thread hangs its step rather than raising, and a
+        hard crash (the process dies) still closes Dolphin; a watchdog would catch both."""
+        try:
+            self.match_over(*self.play_match())
+        except (pplus_menu.MenuError, pplus_link.HarnessError):
+            raise
+        except Exception:
+            self.log(f"the AI crashed:\n{traceback.format_exc()}")
+            if self.alive():
+                self.pad()
+            if self.restarts >= MAX_RESTARTS:
+                self.log("the AI keeps crashing: it stands still from now on")
+                self.broken = True
+                return
+            self.restarts += 1
+            took = self.brain.rebuild(self.port + 1)
+            self.log(f"the AI restarted ({took:.1f} s); it plays on in this match")
+
     def match_over(self, stats, st):
         last = stats.last
         if last is None:
@@ -266,7 +294,7 @@ class Session:
                         self.menu.frame(120)
                     self.menu.frame()
                 elif scene == pplus_state.SCENE_MATCH:
-                    self.match_over(*self.play_match())
+                    self.match()
                 elif scene == RESULTS:
                     self.leave_results()
                 else:
@@ -370,7 +398,7 @@ def main(argv=None):
     # Each socket call hands the GIL back and forth with the model's worker thread; at Python's
     # default 5 ms switch interval that wait alone was most of a step (p50 5.7 ms, profiled).
     sys.setswitchinterval(0.0005)
-    brain = slippi_agent.SlippiBrain(args.model, async_inference=True)
+    brain = slippi_agent.SlippiBrain(args.model, async_inference=True, console_delay=CONSOLE_DELAY)
     took = brain.prepare(args.port)
     say(f"model {args.model.name} ready (warm-up {took:.1f} s); the AI plays {args.character.title()} on P{args.port}")
     report = harness.Report("P+: slippi-ai plays") if args.smoke else None
