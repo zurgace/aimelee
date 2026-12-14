@@ -8,11 +8,15 @@ import pplus_state
 
 ROSTER = 0x80680DE0            # P+'s CSS icon order: MuSelchkind bytes, 0xFF after the last
 STAGE_PAGES = 0x8042C524       # per page {u8 count, u8 slot[39]}, stride 0x28
+PAGE_COUNT = 3                 # the SSS's pages (21, 21 and 19 stages on P+ v3.2.1)
 STAGE_SLOT_KINDS = 0x8042C5EC  # slot -> {u8 stage kind, u8 cosmetic}
 NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
+# The SSS's page button (sss.item 53, under the grid on the right): each A shows the next page,
+# 0 -> 1 -> 2 -> 0. The SSS opens on page 0 every visit; no watched value says which page shows.
+PAGE_ITEM, PAGE_BUTTON = 53, (9.5, -21.25)
 MAIN_MENU, TITLE = "muMenuMa", "scTitle"  # scene names (muMenuMain)
 
 # CSS ids (MuSelchkind) and stage kinds used by the checks.
@@ -42,12 +46,14 @@ def sss_icon(position):
 
 
 def stage_position(pages, kinds, stage_kind):
-    """The page-0 position of a stage kind, from P+'s stage tables (bytes as read)."""
-    count = pages[0]
-    for pos, slot in enumerate(pages[1:1 + count]):
-        if kinds[2 * slot] == stage_kind:
-            return pos
-    raise MenuError(f"stage kind {stage_kind:#x} is not on the stage select's first page")
+    """(page, position) of a stage kind, from P+'s stage tables (bytes as read: as many pages as
+    `pages` holds)."""
+    for page in range(len(pages) // 0x28):
+        count = pages[0x28 * page]
+        for pos, slot in enumerate(pages[0x28 * page + 1:0x28 * page + 1 + count]):
+            if kinds[2 * slot] == stage_kind:
+                return page, pos
+    raise MenuError(f"stage kind {stage_kind:#x} is not on the stage select's pages")
 
 
 def stick_toward(d, full_at, deadband):
@@ -176,9 +182,17 @@ class Menu:
         raise MenuError("Start did not open the stage select (both players need a character)")
 
     def pick_stage(self, stage_kind, pages, kinds, port=0):
-        pos = stage_position(pages, kinds, stage_kind)
+        page, pos = stage_position(pages, kinds, stage_kind)
         target = sss_icon(pos)
         cursor = lambda: (pplus_state._f32(self.v["sss.x"]), pplus_state._f32(self.v["sss.y"]))  # noqa: E731
+        on_page_button = lambda: self.v["sss.item"] == PAGE_ITEM and all(  # noqa: E731
+            abs(c - t) < 1.5 for c, t in zip(cursor(), PAGE_BUTTON))
+        for _ in range(page):
+            if not self.steer(port, cursor, PAGE_BUTTON, 5.0, 0.5, on_page_button):
+                raise MenuError("the stage cursor never reached the page button")
+            self.frame(4)
+            self.tap(port, "A")
+            self.frame(40)
         on = lambda: self.v["sss.item"] == pos + 2 and all(  # noqa: E731
             abs(c - t) < 1.5 for c, t in zip(cursor(), target))
         if not self.steer(port, cursor, target, 5.0, 0.5, on):
@@ -196,7 +210,7 @@ class Menu:
             self.join(port)
         for port, css_id in chars.items():
             self.pick_character(port, css_id, roster)
-        pages = self.h.read_mem(STAGE_PAGES, 0x28)
+        pages = self.h.read_mem(STAGE_PAGES, 0x28 * PAGE_COUNT)
         kinds = self.h.read_mem(STAGE_SLOT_KINDS, 0x100)
         self.start(start_port)
         self.pick_stage(stage_kind, pages, kinds, start_port)
