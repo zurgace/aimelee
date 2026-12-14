@@ -11,7 +11,8 @@ unchanged. PPLUS.md "4. Fine-tune and Gomi's Falco" has the choices and what was
 - Players: pplus_tables.melee_player, the one P+ -> Melee mapping live play uses too.
 - Controllers: the raw pad, inverted through pplus_link.melee_stick / melee_trigger (live play's
   Melee -> P+ calibration), into slippi-ai's units.
-- Shield, jumps used, intangibility: not in the replay's blocks, so derived from the status sequence.
+- Shield and jumps used: not in the replay's blocks, so derived from the status sequence; intangibility is
+  read (the collision hit module's whole-body status).
 - Randall: from the frame on Yoshi's Story, as live play's parser computes it.
 - Items, Fountain's platforms, Nana: neutral (zeros).
 
@@ -72,7 +73,7 @@ def fields(layout):
     return out
 
 
-NEEDED = ("ft_kind", "x", "y", "facing", "damage", "action", "motion", "motion_frame", "situation")
+NEEDED = ("ft_kind", "x", "y", "facing", "damage", "action", "motion", "motion_frame", "situation", "hit_status")
 
 
 def track(rep, port, where):
@@ -81,24 +82,31 @@ def track(rep, port, where):
     return {k: blob[:, where[k][0]:where[k][0] + 4].copy().view(where[k][1]).ravel() for k in NEEDED}
 
 
-# --- What the blocks lack: shield, jumps used, intangibility ------------------------------------------
+# --- What the blocks lack: shield and jumps used ------------------------------------------------------
 
-GUARD = {0x1A, 0x1B, 0x1D}                  # Guard_On, Guard, Guard_Damage: the shield is up
+GUARD = {0x1A, 0x1B}                        # Guard_On, Guard: the shield is up and drains
+GUARD_DAMAGE = 0x1D                         # shield stun: held, but for each hit's cost
 SHIELD_BREAK = set(range(0x56, 0x5C))       # Shield_Break_Fly .. FuraFura_End
-RESPAWN = {0xBD, 0xBE, 0x10B}               # Dead, Rebirth, Standby
+REBIRTH = 0xBE                              # the shield is full again from here (live)
 JUMP_AERIAL, FLY = 0x0C, 0x0D               # FLY: Meta Knight's and Pit's further jumps (seen in the replays)
 FALL_SPECIAL = 0x10
-CLIFF_CATCH = {0x73, 0x74}
-# Melee's usual intangible frames (1-based; the motion frame is 0 on a status's first frame).
-# shortcut: Melee's windows for every fighter, not P+'s own; upgrade from live hit_status if it matters.
-DODGES = {0x1E: (2, 15), 0x1F: (4, 19), 0x20: (4, 19), 0x21: (4, 29),
-          # Measured live (a traced match): Down_Stand and Cliff_Attack, 1-22. shortcut: one motion of
-          # each was seen; the other getup and ledge-attack motions get the same window.
-          0x51: (1, 22), 0x76: (1, 22)}
+# Specials that spend every jump, by ftKind: live, on the status's first frame, from the ground too
+# (Brawl's numbering: 0x112-0x115 are each fighter's SpecialN, S, Hi, Lw; 0x117 and 0x118 Fox's and
+# Falco's up-B travel and fall). shortcut: other fighters keep Melee's rule (all spent once in
+# Fall_Special); trace one before adding it.
+SPEND = {0x06: {0x113, 0x114, 0x117, 0x118}, 0x13: {0x113, 0x114, 0x117, 0x118},  # Fox, Falco: side-B, up-B
+         0x11: {0x114}}                         # Marth: Dolphin Slash (his side-B spends none)
+# The shield, live (PPLUS.md "6."): it drains while guarding and on the frame after (P+ updates it a
+# frame late), holds through shield stun but for each hit's cost, regenerates otherwise but not on
+# a frozen frame (hitlag: status and motion frame unchanged), reads 30 from a break's first frame to
+# its end, keeps regenerating while dead and is full again at Rebirth.
 SHIELD_DRAIN = 0.28         # a frame while guarding, measured live (308 frames of a traced match)
 SHIELD_REGEN = 0.07         # a frame otherwise: Melee's, and P+'s live (1,294 frames of a traced match)
-# shortcut: Melee's post-break value, not measured in P+; a traced shield break would settle it.
-SHIELD_AFTER_BREAK = 30.0
+SHIELD_BROKEN = 30.0
+# A hit's cost follows its damage, which the replay lacks, but the stun it causes is there: cost =
+# 0.878 * n - 3.45, n the hit's Guard_Damage frames (to the next hit or the stun's end). Fit to 17 hits
+# by Fox, Marth and Falco traced live: off by 0.33 on average, 0.65 at most (a flat mean: 2.62).
+SHIELD_HIT = (0.878, -3.449)
 ALL_JUMPS = 99              # jumps used once helpless: none left, whatever the fighter's total
 FIRST_FRAME = -123  # a replay's frame 0 as live play numbers it (pplus_agent.FIRST_FRAME)
 # Total jumps per ftKind; 2 for the rest. Lower bounds: the most seen in one airtime in the owner's
@@ -106,42 +114,57 @@ FIRST_FRAME = -123  # a replay's frame 0 as live play numbers it (pplus_agent.FI
 TOTAL_JUMPS = {0x16: 3, 0x17: 3}
 
 
-def derive(status, situation, motion_frame):
-    """(shield, jumps used, intangible) per frame from the status sequence, by Melee's rules where
-    P+'s aren't known: the shield drains while up and regenerates otherwise, breaks to 0 and comes
-    back at 30, and is full again after a KO; jumps used are 0 on the ground, 1 on leaving it (a jump
-    or not), 0 again on the ledge, one more per aerial jump, all once helpless."""
-    shield, used, intangible = [], [], []
-    hp, jumps, broken = pplus_tables.PPLUS_SHIELD_MAX, 0, False
+def shield_hits(status, motion_frame):
+    """{frame index: the shield's cost} for each hit on the shield (Guard_Damage starting or restarting)."""
+    s, f = status.tolist(), motion_frame.tolist()
+    starts = [i for i in range(len(s)) if s[i] == GUARD_DAMAGE and (i == 0 or s[i - 1] != s[i] or f[i] < f[i - 1])]
+    out = {}
+    for a, b in zip(starts, starts[1:] + [len(s)]):
+        n = next((i for i in range(a + 1, b) if s[i] != GUARD_DAMAGE), b) - a
+        out[a] = max(0.0, SHIELD_HIT[0] * n + SHIELD_HIT[1])
+    return out
+
+
+def derive(status, situation, motion_frame, ft_kind=None):
+    """(shield, jumps used) per frame from the status sequence, by the rules traced live (PPLUS.md
+    "6."): see SHIELD_* above; jumps used are 0 on landing, on the ledge or dead, 1 on leaving the
+    ground (a jump or not), one more per aerial jump, all once helpless or from the first frame of a
+    special in SPEND (by `ft_kind`'s per-frame fighter)."""
+    shield, used = [], []
+    hp, jumps = pplus_tables.PPLUS_SHIELD_MAX, 0
     prev_s, prev_sit, prev_f = None, pplus_tables.GROUND, 0.0
-    for s, sit, f in zip(status.tolist(), situation.tolist(), motion_frame.tolist()):
-        if s in RESPAWN:
-            hp, broken = pplus_tables.PPLUS_SHIELD_MAX, False
+    hits = shield_hits(status, motion_frame)
+    kinds = ft_kind.tolist() if ft_kind is not None else [None] * len(status)
+    for i, (s, sit, f, k) in enumerate(zip(status.tolist(), situation.tolist(), motion_frame.tolist(), kinds)):
+        if s == REBIRTH:
+            hp = pplus_tables.PPLUS_SHIELD_MAX
         elif s in SHIELD_BREAK:
-            hp, broken = 0.0, True
-        elif broken:
-            hp, broken = SHIELD_AFTER_BREAK, False
-        elif s in GUARD:
-            hp = max(0.0, hp - SHIELD_DRAIN)
+            hp = SHIELD_BROKEN
         else:
-            hp = min(pplus_tables.PPLUS_SHIELD_MAX, hp + SHIELD_REGEN)
+            if s in GUARD or prev_s in GUARD:
+                hp -= SHIELD_DRAIN
+            elif s != GUARD_DAMAGE and (s != prev_s or f != prev_f):
+                hp += SHIELD_REGEN
+            hp -= hits.get(i, 0.0)
+            hp = max(0.0, min(pplus_tables.PPLUS_SHIELD_MAX, hp))
         if sit == pplus_tables.GROUND:
-            jumps = 0
+            if prev_sit != pplus_tables.GROUND:
+                jumps = 0                   # on landing: P+ doesn't reset them every ground frame
         elif sit != pplus_tables.AIR:
             jumps = 0                       # the ledge, or dead: P+ reads 0 there (live)
         elif s == FALL_SPECIAL:
             jumps = ALL_JUMPS
         else:
             if prev_sit != pplus_tables.AIR:
-                jumps = max(jumps, 1)
+                jumps = 1                   # off the ground, the ledge or a respawn, whatever was spent
             if s in (JUMP_AERIAL, FLY) and (s != prev_s or f < prev_f):
                 jumps += 1
-        window = DODGES.get(s)
-        intangible.append(s in RESPAWN or s in CLIFF_CATCH or bool(window and window[0] <= f + 1 <= window[1]))
+        if s != prev_s and s in SPEND.get(k, ()):
+            jumps = ALL_JUMPS
         shield.append(hp)
         used.append(jumps)
         prev_s, prev_sit, prev_f = s, sit, f
-    return shield, used, intangible
+    return shield, used
 
 
 # --- Controllers: P+'s raw pad in slippi-ai's units ---------------------------------------------------
@@ -212,7 +235,8 @@ def player(rep, port, where, transform):
     kinds = set(t["ft_kind"].tolist())
     if not kinds <= set(pplus_tables.CHARACTERS):
         raise NotTraining(f"fighter {sorted(kinds - set(pplus_tables.CHARACTERS))} not in the tables")
-    shield, used, intangible = derive(t["action"], t["situation"], t["motion_frame"])
+    shield, used = derive(t["action"], t["situation"], t["motion_frame"], t["ft_kind"])
+    intangible = (t["hit_status"] != 0).tolist()
     rows = [pplus_tables.melee_player(k, s, m, sit, x, y, f, d, sh, inv, ju, TOTAL_JUMPS.get(k, 2), transform)
             for k, s, m, sit, x, y, f, d, sh, inv, ju in zip(
                 t["ft_kind"].tolist(), t["action"].tolist(), t["motion"].tolist(), t["situation"].tolist(),

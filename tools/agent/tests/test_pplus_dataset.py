@@ -24,7 +24,8 @@ from test_brep_read import chunk, jchunk, xor_chain  # noqa: E402
 # The real FTSP's shape (bases and chains), fewer blocks.
 BLOCKS = [("entry", "entry", [0], 128), ("owner", "entry", [40, 0, 0], 256), ("fighter", "fighter", [0], 384),
           ("motion", "fighter", [96, 216, 8, 0], 368), ("posture", "fighter", [96, 216, 12, 0], 120),
-          ("situation", "fighter", [96, 216, 20, 0], 60), ("status", "fighter", [96, 216, 112, 0], 164)]
+          ("situation", "fighter", [96, 216, 20, 0], 60), ("collisionHit", "fighter", [96, 216, 32, 0], 128),
+          ("status", "fighter", [96, 216, 112, 0], 164)]
 LAYOUT, _off = {"blocks": [], "v": 1}, 0
 for _name, _base, _chain, _size in BLOCKS:
     LAYOUT["blocks"].append({"name": _name, "base": _base, "chain": _chain, "offset": _off, "size": _size})
@@ -41,6 +42,7 @@ def fighter(i, port, ft=FT):
     struct.pack_into(">ff", b, AT["posture"] + 0x0C, 10.0 * port, 0.0)
     struct.pack_into(">f", b, AT["posture"] + 0x40, 1.0 if port == 1 else -1.0)
     struct.pack_into(">i", b, AT["status"] + 0x34, 0x1B if port == 2 and i < 10 else 0)  # P2 guards first
+    struct.pack_into(">I", b, AT["collisionHit"] + 0x60, 2 if port == 1 and 3 <= i <= 5 else 0)  # P1 intangible
     return bytes(b)
 
 
@@ -78,7 +80,8 @@ class FieldsTest(unittest.TestCase):
         self.assertEqual(where["damage"], (AT["owner"] + 0x24, ">f4"))
         self.assertEqual(where["action"], (AT["status"] + 0x34, ">i4"))
         self.assertEqual(where["ft_kind"], (AT["fighter"] + 0x110, ">u4"))
-        for gone in ("jumps_used", "shield", "hit_status"):     # past the blocks: derived instead
+        self.assertEqual(where["hit_status"], (AT["collisionHit"] + 0x60, ">u4"))
+        for gone in ("jumps_used", "shield"):     # past the blocks: derived instead
             self.assertNotIn(gone, where)
         rep = brep_read.parse(replay())
         same = {"x": "x", "y": "y", "facing": "facing", "damage": "damage", "stocks": "stocks", "action": "status",
@@ -118,43 +121,76 @@ class ControllerTest(unittest.TestCase):
 
 
 class DeriveTest(unittest.TestCase):
-    def run_(self, seq):
+    def run_(self, seq, ft_kind=None):
         status = np.array([s for s, _, _ in seq])
         situation = np.array([sit for _, sit, _ in seq])
         frame = np.array([f for _, _, f in seq], np.float32)
-        return D.derive(status, situation, frame)
+        return D.derive(status, situation, frame, None if ft_kind is None else np.full(len(seq), ft_kind))
 
     def test_shield(self):
         g, a = T.GROUND, T.AIR
-        seq = [(0, g, 0)] + [(0x1B, g, i) for i in range(10)] + [(0, g, 0)] * 2 + [(0x58, g, 0), (0, g, 0)] \
-            + [(0xBD, a, 0)]
-        shield, _, _ = self.run_(seq)
+        seq = [(0, g, 0)] + [(0x1B, g, i) for i in range(10)] + [(0, g, 0), (0, g, 1)] + [(0x58, g, 0), (0, g, 0)] \
+            + [(0xBD, a, 0), (0xBE, a, 0)]
+        shield, _ = self.run_(seq)
         self.assertEqual(shield[0], 60.0)
         self.assertAlmostEqual(shield[10], 60 - 10 * D.SHIELD_DRAIN, places=5)
-        self.assertAlmostEqual(shield[12], 60 - 10 * D.SHIELD_DRAIN + 2 * 0.07, places=5)
-        self.assertEqual(shield[13:16], [0.0, 30.0, 60.0])    # broken, back at 30, full after a KO
+        self.assertAlmostEqual(shield[11], 60 - 11 * D.SHIELD_DRAIN, places=5)     # a frame late: drains once more
+        self.assertAlmostEqual(shield[12], 60 - 11 * D.SHIELD_DRAIN + 0.07, places=5)
+        self.assertEqual(shield[13], 30.0)                                          # broken: 30 at once
+        self.assertAlmostEqual(shield[14], 30.07, places=5)
+        self.assertAlmostEqual(shield[15], 30.14, places=5)                          # still regenerating while dead
+        self.assertEqual(shield[16], 60.0)                                          # full at Rebirth
+
+    def test_a_hit_costs_by_its_stun_and_the_stun_holds(self):
+        g = T.GROUND
+        hit1 = [(0x1D, g, f) for f in (0, 0, 0, 0, 4, 8)]           # hitlag, then the stun: 6 frames
+        hit2 = [(0x1D, g, f) for f in (0, 0, 0, 0, 4, 8, 12)]       # a second hit restarts it: 7 frames
+        shield, _ = self.run_([(0x1B, g, 0)] * 3 + hit1 + hit2 + [(0x1B, g, 0)])
+        cost = lambda n: D.SHIELD_HIT[0] * n + D.SHIELD_HIT[1]  # noqa: E731
+        up = 60 - 3 * D.SHIELD_DRAIN
+        self.assertAlmostEqual(shield[3], up - D.SHIELD_DRAIN - cost(6), places=5)
+        self.assertEqual(len(set(shield[3:9])), 1)                                  # held through the stun
+        self.assertAlmostEqual(shield[9], shield[8] - cost(7), places=5)
+        self.assertAlmostEqual(shield[16], shield[15] - D.SHIELD_DRAIN, places=5)
+        self.assertEqual(D.shield_hits(np.array([0x1D] * 3), np.zeros(3)), {0: 0.0})  # never below 0
+
+    def test_no_regeneration_on_frozen_frames(self):
+        g, a = T.GROUND, T.AIR
+        shield, _ = self.run_([(0x1B, g, 0)] * 10 + [(0x45, a, f) for f in (0, 0, 0, 0, 1, 2)])
+        base = shield[10]                       # the first Damage_Fly frame: the late drain
+        self.assertEqual(shield[11:14], [base] * 3)                                 # hitlag: frozen
+        self.assertAlmostEqual(shield[15], base + 2 * 0.07, places=5)
 
     def test_jumps_used(self):
         g, a, ledge = T.GROUND, T.AIR, 1
         seq = [(0, g, 0), (0x0A, g, 0), (0x0B, a, 0), (0x0B, a, 1), (0x0C, a, 0), (0x0C, a, 1), (0x16, g, 0),
                (0x0E, a, 0), (0x75, ledge, 0), (0x10, a, 0), (0x0D, a, 0), (0x0D, a, 3), (0x0D, a, 0)]
-        _, used, _ = self.run_(seq)
+        _, used = self.run_(seq)
         self.assertEqual(used[:9], [0, 0, 1, 1, 2, 2, 0, 1, 0])   # jump, aerial, land, walk off, ledge (0: live)
         self.assertEqual(used[9], D.ALL_JUMPS)                    # helpless
         self.assertEqual(T.jumps_left(used[9], 2), 0)
-        _, used, _ = self.run_([(0, g, 0), (0x0B, a, 0), (0x0D, a, 0), (0x0D, a, 5), (0x0D, a, 0)])
+        _, used = self.run_([(0, g, 0), (0x0B, a, 0), (0x0D, a, 0), (0x0D, a, 5), (0x0D, a, 0)])
         self.assertEqual(used, [0, 1, 2, 2, 3])                   # Meta Knight's and Pit's FLY jumps
 
-    def test_intangible(self):
-        g = T.GROUND
-        seq = [(0x1E, g, f) for f in range(20)] + [(0xBE, g, 0), (0x74, g, 0), (0, g, 0)]
-        _, _, inv = self.run_(seq)
-        self.assertEqual([f + 1 for f in range(20) if inv[f]], list(range(2, 16)))   # spot dodge 2-15
-        self.assertEqual(inv[20:], [True, True, False])
-        # Measured live: a getup's first 22 frames, and every dead or standby frame (hit status 3).
-        _, _, inv = self.run_([(0x51, g, f) for f in range(29)] + [(0xBD, 5, 0), (0x10B, 5, 0)])
-        self.assertEqual([f + 1 for f in range(29) if inv[f]], list(range(1, 23)))
-        self.assertEqual(inv[29:], [True, True])
+    def test_an_up_b_spends_every_jump_from_its_first_frame(self):
+        g, a = T.GROUND, T.AIR
+        seq = [(0, g, 0), (0x0E, a, 0), (0x114, a, 0), (0x117, a, 0), (0x118, a, 0), (0x19, g, 0)]
+        _, used = self.run_(seq, ft_kind=0x06)                   # Fox walks off, then Fire Fox
+        self.assertEqual(used, [0, 1, D.ALL_JUMPS, D.ALL_JUMPS, D.ALL_JUMPS, 0])
+        _, used = self.run_(seq, ft_kind=0x13)                   # Falco: the same
+        self.assertEqual(used[2:5], [D.ALL_JUMPS] * 3)
+        _, used = self.run_([(0, g, 0), (0x0E, a, 0), (0x114, a, 0), (0x10, a, 0)], ft_kind=0x11)   # Marth
+        self.assertEqual(used[2], D.ALL_JUMPS)
+        _, used = self.run_(seq, ft_kind=0x2C)                   # not traced (Wolf): Melee's rule, from Fall_Special
+        self.assertEqual(used[2], 1)
+
+    def test_a_side_b_on_the_ground_spends_them_until_the_next_takeoff(self):
+        g, a = T.GROUND, T.AIR
+        seq = [(0, g, 0), (0x113, g, 0), (0x113, g, 1), (0, g, 0), (0x0A, g, 0), (0x0B, a, 0), (0x16, g, 0)]
+        _, used = self.run_(seq, ft_kind=0x13)                   # Falco's Phantasm, live
+        self.assertEqual(used, [0] + [D.ALL_JUMPS] * 4 + [1, 0])  # kept on the ground; a jump sets 1; landing 0
+        _, used = self.run_([(0, g, 0), (0x113, g, 0), (0x113, a, 1), (0x10, a, 0)], ft_kind=0x13)
+        self.assertEqual(used, [0, D.ALL_JUMPS, 1, D.ALL_JUMPS])   # off the edge mid-Phantasm: 1, then helpless
 
 
 class GameTest(unittest.TestCase):
@@ -181,6 +217,9 @@ class GameTest(unittest.TestCase):
         self.assertEqual(p1["action"][0], 14)                     # Wait -> STANDING
         self.assertEqual(p2["action"][0], 179)                    # Guard -> SHIELD
         self.assertAlmostEqual(float(p2["shield_strength"][9]), 60 - 10 * D.SHIELD_DRAIN, places=4)
+        self.assertAlmostEqual(float(p2["shield_strength"][10]), 60 - 11 * D.SHIELD_DRAIN, places=4)
+        self.assertEqual([i for i in range(24) if p1["invulnerable"][i]], [3, 4, 5])   # read, not derived
+        self.assertFalse(p2["invulnerable"].any())
         self.assertEqual(p1["jumps_left"][0], 2)
         self.assertEqual(p1["controller"]["main"][0][0], 1.0)
         self.assertEqual(p1["controller"]["shoulder"][0], 1.0)
