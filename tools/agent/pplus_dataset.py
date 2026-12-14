@@ -91,11 +91,12 @@ REBIRTH = 0xBE                              # the shield is full again from here
 JUMP_AERIAL, FLY = 0x0C, 0x0D               # FLY: Meta Knight's and Pit's further jumps (seen in the replays)
 FALL_SPECIAL = 0x10
 # Specials that spend every jump, by ftKind: live, on the status's first frame, from the ground too
-# (Brawl's numbering: 0x112-0x115 are each fighter's SpecialN, S, Hi, Lw; 0x117 and 0x118 Fox's and
-# Falco's up-B travel and fall). shortcut: other fighters keep Melee's rule (all spent once in
-# Fall_Special); trace one before adding it.
+# (Brawl's numbering: 0x112-0x115 are each fighter's SpecialN, S, Hi, Lw; 0x117 and 0x118 the up-B's
+# travel and fall). The AI's 11 fighters were traced; their other specials keep Melee's rule (all
+# spent once in Fall_Special). shortcut: other fighters keep it too; trace one before adding it.
 SPEND = {0x06: {0x113, 0x114, 0x117, 0x118}, 0x13: {0x113, 0x114, 0x117, 0x118},  # Fox, Falco: side-B, up-B
-         0x11: {0x114}}                         # Marth: Dolphin Slash (his side-B spends none)
+         0x07: {0x114, 0x117},              # Pikachu: Quick Attack (its 0x118 can be the ground ending)
+         0x11: {0x114}, 0x0E: {0x114}}          # Marth: Dolphin Slash (his side-B spends none); Sheik: Vanish
 # The shield, live (PPLUS.md "6."): it drains while guarding and on the frame after (P+ updates it a
 # frame late), holds through shield stun but for each hit's cost, regenerates otherwise but not on
 # a frozen frame (hitlag: status and motion frame unchanged), reads 30 from a break's first frame to

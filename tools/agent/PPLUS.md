@@ -731,10 +731,22 @@ attacks and jumps (`ledge.py`). Both scripts are in the session's notes, outside
   - After a ground side-B they stay spent while Falco stands, until he jumps or lands again.
   - Leaving the ground (or the ledge, or the respawn platform) sets them to 1, whatever was spent:
     a ground Phantasm that runs off the edge reads 1, then all once helpless.
-- `derive()` now follows these rules: a special in `SPEND` spends all on its first frame. Other
-  fighters keep Melee's rule (all spent once in Fall_Special) until traced.
+- After the merge with section 7, the AI's smoke-run traces of its 8 new fighters showed two more:
+  - Sheik's up-B (0x114) spends all.
+  - Pikachu's Quick Attack (0x114) spends all, from the ground too, and stays spent into its travel
+    (0x117) in the air. Its 0x118 is sometimes the ground ending, which keeps the landing's reset.
+- `derive()` now follows these rules: a special in `SPEND` spends all on its first frame. The other
+  specials of the AI's 11 fighters keep Melee's rule (all spent once in Fall_Special), and so do
+  untraced fighters.
+- **One exception:** twice, Yoshi's double jump landed straight into Wait after 3 frames and kept
+  his jumps spent until his next jump. Every other landing (51 kinds of transition, from Landing to
+  each special's own) resets them. `derive()` doesn't model this: 0.8% of Yoshi's frames.
 - Everything else agreed on every frame: aerial jumps, the ledge (0), dead (0), and ledge jumps
-  (one used after Cliff_Jump). Jumps left now agree on 100% of every trace's frames.
+  (one used after Cliff_Jump).
+- Jumps left now agree on every frame of every trace, Yoshi's exception aside:
+  - the 8 traces above;
+  - section 7's 8 smoke runs, about 64,000 frames;
+  - its scripted jumps for 39 more fighters (multi-jumpers included), 22,320 fighter-frames.
 
 **The ledge options**
 - Live (Marth at 0%, 8 catches, each option twice), every option maps to Melee's quick action:

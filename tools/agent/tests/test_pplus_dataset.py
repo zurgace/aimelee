@@ -184,6 +184,11 @@ class DeriveTest(unittest.TestCase):
         self.assertEqual(used[2:5], [D.ALL_JUMPS] * 3)
         _, used = self.run_([(0, g, 0), (0x0E, a, 0), (0x114, a, 0), (0x10, a, 0)], ft_kind=0x11)   # Marth
         self.assertEqual(used[2], D.ALL_JUMPS)
+        _, used = self.run_(seq, ft_kind=0x07)                   # Pikachu's Quick Attack: from its first frame
+        self.assertEqual(used[2:5], [D.ALL_JUMPS] * 3)
+        _, used = self.run_([(0, g, 0), (0x114, g, 0), (0x117, a, 0), (0x117, g, 0), (0x118, g, 0), (0x118, a, 0)],
+                            ft_kind=0x07)                         # off the ground: spent; lands mid-zip: 0, kept
+        self.assertEqual(used, [0, D.ALL_JUMPS, D.ALL_JUMPS, 0, 0, 1])
         _, used = self.run_(seq, ft_kind=0x2C)                   # not traced (Wolf): Melee's rule, from Fall_Special
         self.assertEqual(used[2], 1)
 
