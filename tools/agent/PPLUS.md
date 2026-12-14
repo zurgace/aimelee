@@ -754,5 +754,85 @@ attacks and jumps (`ledge.py`). Both scripts are in the session's notes, outside
 - Specials of fighters other than Fox, Falco and Marth: trace one before adding it to `SPEND`.
 - An up-B started on the ground (Marth's out of shield) is not traced. By Falco's ground side-B,
   the jumps go at its first frame and read 1 once airborne, and that is what `derive()` does.
-- The shield-hit fit is from Fox's and Marth's hits.
+- The shield-hit fit is from 17 hits by Fox, Marth and Falco; other fighters' hits are untested.
 - The ledge's slow options were not done live (the replays stand in).
+
+### 9. Menus
+
+Done 2026-12-14 on the owner's CachyOS machine: Brawl Online's Dolphin v0.2.44, P+ v3.2.1, NTSC-U
+Rev 2. `pplus_menu.to_css` now reads the main menu's cursor instead of pressing blind.
+
+**How it was found**
+
+- Snapshots of all of Dolphin's emulated RAM (MEM1 and MEM2, through `/proc/<pid>/mem`: the
+  script is Dolphin's parent), two per menu state and one more after moving away and back.
+- The bytes constant within a state and different between states, held against screenshots of
+  the game window.
+- Then a pointer search from the scene (`[[0x805A0060]+4]`), where the CSS and SSS lines start.
+
+**Addresses** (`pplus_state.locations()`: `menu.hovered`, `menu.sub`)
+
+- The main menu's scene (`muMenuMa`, muMenuMain) keeps its buttons' object at scene+0x7BC.
+- +0x54 is the open sub-menu, +0x40 the hovered button, numbered across the sub-menus:
+
+  | Sub-menu | Buttons |
+  |---|---|
+  | 0 main | Versus 0, Solo 1, Play Online 2, Vault 3, Options 4, Data 5 |
+  | 1 Versus | Fight! 6, Special Versus 7, Codes 8, Rotation 9, Rules 10, Names 11 |
+  | 3 Online (Brawl Online's) | With Friends 0x12, With Anyone 0x13 |
+
+  Seen on screen with their numbers: every Versus and Online button, and Versus and Play Online.
+  Solo, Vault, Options and Data are numbered from where the stick took the cursor, which fits
+  the layout.
+
+- What the stick does, as seen:
+  - Main menu: up takes the lower row to the top (Play Online and Vault to Versus, Options and
+    Data to Solo); left or right swaps Versus and Solo.
+  - Versus menu: up from Rotation goes to Fight!, from Codes and Names to Special Versus; left
+    from Special Versus and Rules goes to Fight!.
+- What the buttons do:
+  - B: the Online menu → the main menu (Play Online hovered); the Versus menu → the main menu
+    (Versus hovered); the main menu → the title (`scTitle`).
+  - Start on the title → the main menu, Versus hovered.
+  - A on Fight! → the character select.
+- Elsewhere the chain reads other things (0 on the character select, 0xCCCCCCCC on the title):
+  `to_css` reads it only in `muMenuMa`.
+- The chain held on all eight boots (the search, the five runs below, the smoke check, the
+  screenshots).
+
+**`to_css`**
+
+- It waits for the title, the main menu or the character select. Brawl Online 0.2.42's card
+  booted straight to the character select; that still takes no press.
+- In the main menu:
+  - In the main or Versus sub-menu, it moves the stick (`ROUTE`: left where measured, else up)
+    until Versus, then Fight!, is hovered, then presses A.
+  - Any other sub-menu (Brawl Online's Online menu): B.
+- On the title: Start.
+- After each press it waits up to 120 frames for the scene or sub-menu to change, then 30 frames.
+  A press the menu missed is made again. After 20 presses it gives up with `MenuError`.
+- Tests run it against a simulated menu with the moves above, from each starting place.
+
+**Checked live** (load 4 to 6 on 16 CPUs, with other sessions' Dolphins running)
+
+| Cold boot, then | Presses | To the character select |
+|---|---|---|
+| nothing (the Online menu), twice | B, up, A, A | 2.5 s |
+| B, left: main menu, Data hovered | up, left, A, A | 2.3 s |
+| into the Versus menu, Names hovered | up, left, A | 1.7 s |
+| B, B: the title | Start, A, A, A | 5.0 s |
+
+On the title run the first A came while the main menu was still sliding in: missed, and made
+again 2 s later.
+
+Then `pplus_agent.py --smoke --character falco --opponent fox --stage fd` from a cold boot: PASS,
+9 of 9 (character select to GO in 16.1 s; 4,812 steps, 0 frames missed, step p50 2.58 ms;
+load 3.6 at GO).
+
+**Still open**
+
+- Another Brawl Online version may number or place the buttons differently. `to_css` then
+  stops with `MenuError` after 20 presses, and the smoke check shows it.
+- Not opened: Solo, Vault, Options, Data and the Online menu's buttons (`to_css` never needs
+  them).
+- Windows: these lines come through MemoryWatcher, like the rest of the live state.

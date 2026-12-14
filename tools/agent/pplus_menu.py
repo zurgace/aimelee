@@ -1,7 +1,8 @@
 """From P+'s character select into a match with the pads, closed loop on the menus' memory (watched
 every frame through pplus_state): join, steer each hand to a character and place its token, press
-Start, steer the stage cursor to a stage and press A. P+ boots straight to the character select
-("Boot Directly to CSS"). Geometry measured live on P+ v3.2.1 (PPLUS.md, "1. Live link")."""
+Start, steer the stage cursor to a stage and press A. Brawl Online 0.2.44's card boots to its
+Online menu, and to_css steers the main menu to the character select. Geometry measured live on
+P+ v3.2.1 (PPLUS.md, "1. Live link" and "9. Menus")."""
 
 import pplus_link
 import pplus_state
@@ -14,6 +15,16 @@ CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 MAIN_MENU, TITLE = "muMenuMa", "scTitle"  # scene names (muMenuMain)
+# muMenuMain's sub-menus (menu.sub) and buttons (menu.hovered), read live on Brawl Online 0.2.44:
+# main menu Versus, Solo, Play Online, Vault, Options, Data 0-5; Versus menu Fight! 6, Special Versus
+# 7, Codes 8, Rotation 9, Rules 10, Names 11; Online menu With Friends 0x12, With Anyone 0x13.
+SUB_MAIN, SUB_VERSUS, SUB_ONLINE = 0, 1, 3
+VERSUS, FIGHT = 0, 6
+# Per sub-menu: the button to press A on, and the stick press toward it from where it differs from
+# up (measured: up takes the lower rows to the top, left goes from Solo to Versus and from Special
+# Versus or Rules to Fight!). Any other sub-menu: B.
+ROUTE = {SUB_MAIN: (VERSUS, {1: "left"}), SUB_VERSUS: (FIGHT, {7: "left", 10: "left"})}
+STICK = {"up": (128, 226), "left": (30, 128)}
 
 # CSS ids (MuSelchkind) and stage kinds used by the checks.
 FOX, MARTH, FALCO = 0x07, 0x11, 0x13
@@ -99,31 +110,27 @@ class Menu:
         self.pad(port)
         self.frame(20)
 
-    def to_css(self, frames=1800):
-        """Brawl Online 0.2.42's card booted straight to the character select; 0.2.44's opens its Online
-        menu: B (the main menu, Play Online picked), up (Versus), A, A (Fight!)."""
-        css = lambda: self.scene() == pplus_state.SCENE_CSS  # noqa: E731
-        self.wait(lambda: css() or self.scene() == MAIN_MENU, frames, "the main menu or the character select")
-        # shortcut: open loop on the menu cursors (not read); a retry goes title -> Start -> up, A, A.
-        for attempt in range(3):
-            if css():
+    def to_css(self, frames=1800, presses=20):
+        """Into the character select, steering by the main menu's open sub-menu and hovered button.
+        Brawl Online 0.2.42's card booted straight there; 0.2.44's opens its Online menu: B (the main
+        menu), the stick to Versus, A, to Fight!, A. The title screen (B too far) takes Start."""
+        known = lambda: self.scene() in (pplus_state.SCENE_CSS, MAIN_MENU, TITLE)  # noqa: E731
+        self.wait(known, frames, "the main menu or the character select")
+        for _ in range(presses):
+            self.wait(known, 600, "a menu")
+            scene, sub, hovered = self.scene(), self.v["menu.sub"], self.v["menu.hovered"]
+            if scene == pplus_state.SCENE_CSS:
                 break
-            self.frame(60)
-            if self.scene() == TITLE:
-                self.tap(0, "START")
-                self.frame(120)
-            elif attempt == 0:
-                self.tap(0, "B")
-                self.frame(60)
-            self.nudge(0, (128, 226))
-            for _ in range(2):
-                self.tap(0, "A")
-                self.frame(60)
-            for _ in range(240):
-                if css() or self.scene() == TITLE:
+            if scene == MAIN_MENU and sub in ROUTE and hovered != ROUTE[sub][0]:
+                self.nudge(0, STICK[ROUTE[sub][1].get(hovered, "up")])
+                continue
+            self.tap(0, "START" if scene == TITLE else "A" if sub in ROUTE else "B")
+            for _ in range(120):  # until the next menu opens; a press it missed is made again
+                if (self.scene(), self.v["menu.sub"]) != (scene, sub):
                     break
                 self.frame()
-        self.wait(css, 60, "the character select")
+            self.frame(30)
+        self.wait(lambda: self.scene() == pplus_state.SCENE_CSS, 60, "the character select")
         self.frame(20)
 
     def join(self, port):

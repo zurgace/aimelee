@@ -26,6 +26,7 @@ Addresses (NTSC-U Brawl, P+ v3.2.1; PPLUS.md "1. Live link" says what was checke
   match           stOperatorRuleMelee = [scMelee+0x54]: started u8 +0xDF, game set u8 +0x74,
                   frames elapsed +0xE4
   stage           gmGlobalModeMelee [[0x805A00E0]+8]: stage kind u16 +0x1A
+  main menu       muMenuMain's buttons [[[0x805A0060]+4]+0x7BC]: hovered button +0x40, open sub-menu +0x54
 """
 
 import os
@@ -89,6 +90,8 @@ def locations(ports=PORTS):
         # Stage select (scSelStage): the task at scene+0x3AC, its cursor at +0x200.
         "sss.x": _line(SCENE_MANAGER, 4, 0x3AC, 0x200, 0x3C), "sss.y": _line(SCENE_MANAGER, 4, 0x3AC, 0x200, 0x40),
         "sss.item": _line(SCENE_MANAGER, 4, 0x3AC, 0x244), "sss.taken": _line(SCENE_MANAGER, 4, 0x3AC, 0x224),
+        # Main menu (muMenuMain): its buttons at scene+0x7BC.
+        "menu.hovered": _line(SCENE_MANAGER, 4, 0x7BC, 0x40), "menu.sub": _line(SCENE_MANAGER, 4, 0x7BC, 0x54),
     }
     for p in range(ports):  # character select (scSelctCharacter): player areas at scene+0x400 -> +0x44
         area = (SCENE_MANAGER, 4, 0x400, 0x44 + 4 * p)
