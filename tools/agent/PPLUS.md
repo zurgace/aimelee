@@ -670,3 +670,89 @@ Done 2026-12-11, on main, so live play and the training data agree.
   The launcher's Gomi checkbox now works for Project+ and fixes the fighter to Falco. The
   launcher's window tests need `xvfb-run`, which this machine lacks, so they were skipped here.
 
+
+### 6. Jumps, shield and the ledge
+
+Done 2026-12-14 on the owner's machine (Brawl Online v0.2.44, P+ v3.2.1), from live traces: the AI
+(Fox, Marth, Falco) against a scripted P1 that shields in cycles, techs and gets up
+(`ai_p1.py`), and a scripted fighter that runs off, up-Bs and takes the ledge, then climbs, rolls,
+attacks and jumps (`ledge.py`). Both scripts are in the session's notes, outside the repo.
+`derive()` was run on each trace's status sequence and compared with the live values frame by frame.
+
+**The hit status was the wrong field.**
+- `pplus_state` read `[enum+0x1C]+0x6A0`. Module +0x1C is the *collision attack* module (FTSP
+  names it). Its +0x6A0 only reached the hit module's status for Fox and Falco (hit - 0x1C); for
+  Marth it read hit - 0x2F4, which never changed.
+- So Marth, and any fighter laid out like him, was never intangible to the AI: not in a roll, a
+  dodge or a ledge catch.
+- The whole-body status is `[enum+0x20]+0x60` (the collision hit module).
+  - It equals the old read on all 408 frames of a Fox scan.
+  - It follows Marth's dodges: roll 4-19, spot dodge 2-18. Fox's spot dodge is 2-15.
+  - Values: 0 normal, 1 invincible (after a respawn), 2 intangible, 3 dead or respawning.
+- The replays keep it: FTSP's `collisionHit` block holds the module's first 0x80 bytes. So the
+  dataset now reads intangibility instead of deriving it, and the dodge, getup and ledge windows
+  need no table.
+  - Six replays show it as expected: 2 in rolls, dodges, getups, techs, ledge catches, Cliff_Wait
+    and the ledge options, 3 around KOs.
+
+**The shield, live** (`derive()`'s rules now):
+
+| | Live |
+|---|---|
+| Guarding (Guard_On, Guard) | -0.28 a frame, and once more on the frame after: P+ updates it a frame late |
+| A hit on the shield | Drops on the frame Guard_Damage starts, or restarts at motion frame 0 for a multi-hit |
+| Shield stun (Guard_Damage) | Holds: no drain, no regeneration |
+| Otherwise | +0.07 a frame, except on frozen frames (hitlag: status and motion frame unchanged) |
+| A break | 30 from the break's first frame (Shield_Break_Fly) to FuraFura's end, then +0.07 |
+| Dead, Standby | Still regenerating; full (60) from Rebirth's first frame |
+
+- **A hit's cost** follows its damage, which the replays lack, but the stun it causes is there:
+  cost = 0.878 · n - 3.45, n the hit's Guard_Damage frames (to the next hit or the stun's end).
+  - The hits, net of the late drain: Fox's dair 2.1, shine 2.9, nair 4.9; Marth's 2.8 to 8.8;
+    Falco's (scripted, on a shield) 2.8 to 11.9.
+  - A first fit on Fox's and Marth's 14 hits was off by 0.09, 0.88 and 0.68 on Falco's 3, which it
+    hadn't seen.
+  - The fit on all 17 is off by 0.33 on average and 0.65 at most; a flat mean is off by 2.62.
+- **Derived against live**, on the traces:
+  - Fox's: mean 0.13, max 2.1, against 1.93 with session 5's rules.
+  - Marth's: mean 0.13, max 2.5.
+  - The scripted hits on a shield: mean 0.25, max 1.3.
+  - An AI Falco trace at load 21 missed 16% of its frames, which breaks the frame-by-frame rules,
+    so it isn't counted.
+
+**Jumps**
+- **Up-B:** Fox's, Falco's and Marth's spend every jump from the first frame of status 0x114 (traced
+  in the air: 127 Fire Foxes, 57 Fire Birds, 8 Dolphin Slashes, each with a jump left).
+  - 0x114 is each fighter's SpecialHi in Brawl's numbering (0x112-0x115: N, S, Hi, Lw), and Fox's
+    and Falco's follow-ups (0x117 travel, 0x118 fall) keep them spent.
+- **Fox's and Falco's side-B** (0x113) spends them too, from the first frame, on the ground as well
+  as in the air. Marth's (Dancing Blade) spends none.
+- **P+ resets jumps used on landing, not on every ground frame.**
+  - After a ground side-B they stay spent while Falco stands, until he jumps or lands again.
+  - Leaving the ground (or the ledge, or the respawn platform) sets them to 1, whatever was spent:
+    a ground Phantasm that runs off the edge reads 1, then all once helpless.
+- `derive()` now follows these rules: a special in `SPEND` spends all on its first frame. Other
+  fighters keep Melee's rule (all spent once in Fall_Special) until traced.
+- Everything else agreed on every frame: aerial jumps, the ledge (0), dead (0), and ledge jumps
+  (one used after Cliff_Jump). Jumps left now agree on 100% of every trace's frames.
+
+**The ledge options**
+- Live (Marth at 0%, 8 catches, each option twice), every option maps to Melee's quick action:
+  - climb: 0x77 motion 0xD8, EDGE_GETUP_QUICK;
+  - roll: 0x78 motion 0xD9, EDGE_ROLL_QUICK;
+  - attack: 0x76 motion 0xD7, EDGE_ATTACK_QUICK;
+  - jump: 0x79 motion 0xDA on the ledge, then 0x7A motion 0xDB in the air: EDGE_JUMP_1/2_QUICK.
+- The slow variants come from the owner's replays, which have the damage:
+  - each slow motion (0xDC-0xE0) is seen at 100% or more and maps to Melee's slow action;
+  - the exception is 37 frames of the slow second jump below 100% (of 257).
+- The quick ledge climb is intangible on frames 1-30, Cliff_Wait on its first 31, and Cliff_Catch
+  throughout. These are read now, not derived.
+- Getups and techs (P1 scripted against the AI): Down_Stand 1-22, getup roll (0x52) 1-19, getup
+  attack (0x53) 1-26, Shield_Break_Fly intangible throughout. Read now, not derived.
+
+**Still open**
+- Specials of fighters other than Fox, Falco and Marth: trace one before adding it to `SPEND`.
+- An up-B started on the ground (Marth's out of shield) is not traced. By Falco's ground side-B,
+  the jumps go at its first frame and read 1 once airborne, and that is what `derive()` does.
+- The shield-hit fit is from Fox's and Marth's hits.
+- The ledge's slow options were not done live (the replays stand in).
