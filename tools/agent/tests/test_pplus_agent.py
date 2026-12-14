@@ -184,9 +184,9 @@ class MatchLoopTest(unittest.TestCase):
 
     def test_an_unmeasured_stage_reads_as_battlefield(self):
         f = [fighter(0, 0x06), fighter(1, 0x13)]
-        brain, calls, stats, logs, _ = self.run_match([state(n, f, stage=0x05) for n in (1, 2)])
+        brain, calls, stats, logs, _ = self.run_match([state(n, f, stage=0x99) for n in (1, 2)])
         self.assertEqual(len(brain.frames), 2)
-        self.assertIn("P+ stage 0x05 is not measured", logs[0])
+        self.assertIn("P+ stage 0x99 is not measured", logs[0])
 
 
 if __name__ == "__main__":

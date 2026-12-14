@@ -97,13 +97,21 @@ class GeometryTest(unittest.TestCase):
         x, y = M.sss_icon(17)
         self.assertAlmostEqual(x, 0.4)
         self.assertAlmostEqual(y, -15.1)
+        x, y = M.sss_icon(14, 19)  # page 2: 19 stages, its last row of 5 centred
+        self.assertAlmostEqual(x, -12.4)
+        self.assertAlmostEqual(y, -15.1)
+        self.assertAlmostEqual(M.sss_icon(13, 19)[0], 19.6)  # full rows unchanged
 
-    def test_stage_position_reads_page_zero(self):
-        pages = bytes([3, 4, 0, 2]) + bytes(36)
+    def test_stage_position_reads_every_page(self):
+        pages = bytes([3, 4, 0, 2]) + bytes(36) + bytes([2, 1, 3]) + bytes(37)
         kinds = bytearray(16)
-        kinds[2 * 0], kinds[2 * 2], kinds[2 * 4] = 0x0A, 0x01, 0x02
-        self.assertEqual(M.stage_position(pages, kinds, 0x01), 2)
-        self.assertEqual(M.stage_position(pages, kinds, 0x02), 0)
+        kinds[2 * 0], kinds[2 * 1], kinds[2 * 2], kinds[2 * 3], kinds[2 * 4] = 0x0A, 0x2F, 0x01, 0x07, 0x02
+        self.assertEqual(M.stage_position(pages, kinds, 0x01), (0, 2))
+        self.assertEqual(M.stage_position(pages, kinds, 0x02), (0, 0))
+        self.assertEqual(M.stage_position(pages, kinds, 0x07), (1, 1))
+        self.assertEqual(M.stage_position(pages[:0x28], kinds, 0x02), (0, 0))  # page 0 only, as read
+        with self.assertRaises(M.MenuError):
+            M.stage_position(pages[:0x28], kinds, 0x2F)
         with self.assertRaises(M.MenuError):
             M.stage_position(pages, kinds, 0x05)
 

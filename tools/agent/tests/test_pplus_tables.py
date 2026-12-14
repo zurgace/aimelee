@@ -77,7 +77,31 @@ class StageTest(unittest.TestCase):
         _, _, tr = t.stage_transform(0x0D)  # Yoshi's Island: off centre
         self.assertAlmostEqual(t.to_melee_xy(tr, -56.81, 11.6)[0], -56.0, places=3)
         self.assertAlmostEqual(t.to_melee_xy(tr, 59.65, 11.6)[0], 56.0, places=3)
-        self.assertIsNone(t.stage_transform(0x37))  # not measured
+        self.assertIsNone(t.stage_transform(0x99))  # not a stage
+
+    def test_every_row_lines_up(self):
+        for stage_id, (melee_stage, _, left, right, ground, plat) in t.STAGES.items():
+            _, _, tr = t.stage_transform(stage_id)
+            edge, side, top = t.MELEE_GEOMETRY[melee_stage]
+            for x, want in ((left, -edge), (right, edge)):
+                got_x, got_y = t.to_melee_xy(tr, x, ground)
+                self.assertAlmostEqual(got_x, want, places=3, msg=hex(stage_id))
+                self.assertAlmostEqual(got_y, 0.0, places=6, msg=hex(stage_id))
+            if plat:
+                want = side if plat[1] == "side" else top
+                self.assertAlmostEqual(t.to_melee_xy(tr, 0, plat[0])[1], want, places=3, msg=hex(stage_id))
+
+    def test_live_rows(self):
+        melee_stage, exact, tr = t.stage_transform(0x47)  # Golden Temple: its floor at 15.3
+        self.assertEqual((melee_stage, exact), (t.BATTLEFIELD, False))
+        self.assertAlmostEqual(t.to_melee_xy(tr, 70.2, 15.3)[0], 68.4, places=3)
+        self.assertAlmostEqual(t.to_melee_xy(tr, 0, 71.0)[1], 54.4, places=3)
+        _, _, tr = t.stage_transform(0x1D)  # Distant Planet: off centre, wider than Pokemon Stadium
+        self.assertAlmostEqual(t.to_melee_xy(tr, -89.25, 0.0)[0], -87.75, places=3)
+        self.assertAlmostEqual(t.to_melee_xy(tr, 92.41, 26.12)[1], 25.0, places=3)
+        melee_stage, _, tr = t.stage_transform(0x48)  # Bell Tower: no platform
+        self.assertEqual((melee_stage, tr[2:]), (t.FINAL_DESTINATION, (1.0, 0.0)))
+        self.assertIsNone(t.stage_transform(0x22))  # Shadow Moses Island: walls, not measured
 
 
 class UnitTest(unittest.TestCase):

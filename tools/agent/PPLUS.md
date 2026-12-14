@@ -883,6 +883,120 @@ time; traces in the session's scratchpad):
   `play_match` would go on stepping as Zelda. It never happened in the smoke run.
 - No offered fighter has played someone who fights back.
 
+### 8. Stages
+
+Done 2026-12-14, live on the owner's CachyOS machine (Brawl Online's Dolphin v0.2.44, P+ v3.2.1).
+Load averages (1 min) were 2-15 during the runs, with the other sessions' Dolphins running.
+
+**The stage select.** Its tables (`STAGE_PAGES`, `STAGE_SLOT_KINDS`) hold three pages:
+- page 0: 21 stages, the competitive ones;
+- page 1: 21;
+- page 2: 19.
+
+That is 61 stages. Their names are in Brawl Online's `game-assets/theme/manifest.json` (stage id → name).
+
+- **Items** (`sss.item`): a stage is its page position + 2 (2-22).
+  - 53 is the page button, under the grid on the right, around (9.5, -21.25).
+  - 54 is under the grid on the left, where the cursor starts (likely Random; not pressed).
+  - 55 is Back, top left: A returns to the character select.
+  - Rows of 7; page 2's short last row (5 icons) is centred, so `sss_icon` takes the page's count.
+- **The page button:** each A shows the next page, 0 → 1 → 2 → 0. Checked: page 1 position 0
+  started Peach's Castle, page 2 position 0 Dinosaur Land.
+- **No page reading:** the SSS opens on page 0 every visit, even after a match started from
+  page 1. No watched value says which page shows: task+0x228 reads 1 on page 1 and 0 on both
+  others, and no word in the task's first 0x800 bytes tells the three apart.
+- **In the code:** `stage_position` gives (page, position), and `pick_stage` presses the page
+  button that many times first. Shoulders, Z, X, Y and the d-pad do nothing on the SSS.
+- **Leaving a match:** Start (pause), L+R+A, then L+R+A+Start. That goes straight back to the
+  character select with both characters kept, so one Dolphin measured stage after stage.
+
+**Method** (a scratch script; both ports scripted, Fox on P1 and Falco on P2, no AI):
+- From the spawn, quick stick-down taps drop the fighter through platforms to the floor.
+- A walk (stick 0.57) to each edge. An edge is where the fighter teeters (Ottoto 0x7C/0x7D).
+  A walk-off, a wall or a timeout is noted instead.
+- A full hop and a double jump at nine points across the stage (five Fox, four Falco). The
+  heights landed on, and those dropped from, are the platforms. Fox reaches about 71 above the
+  floor and Falco about 93; a platform higher than that is missed.
+- **Calibration:** a walking fighter teeters 1.60 inside the edge, and stands 0.01 above a
+  surface. Both are the same for Fox and Falco and on every stage checked:
+
+  | Stage | Teeter x | + 1.60 | Replays (section 2) | Standing y → surface | Replays |
+  |---|---|---|---|---|---|
+  | Battlefield | ±66.80 | ±68.40 | ±68.40 | 0.01, 27.21, 54.41 → 0, 27.20, 54.40 | 0, 27.20 (Melee), 54.40 |
+  | Final Destination | ±83.961 | ±85.56 | ±85.55 | 0.01 → 0 | 0 |
+  | Pokémon Stadium 2 | ±87.487 | ±89.09 | ±89.09 | -0.762, 26.272 → -0.77, 26.26 | -0.80, 26.30 |
+  | Yoshi's Story | ±54.41 | ±56.01 | ±56.0 | -4.99 (x ±36) → -5.0 | -5.0 (centre) |
+  | Smashville | -67.459 / 68.646 | -69.06 / 70.25 | -69.06 / 70.25 | 0.11 → 0.10 | 0.10 |
+
+  Pokémon Stadium 2's heights are 0.03-0.04 off the replays' (which come from the heights
+  fighters stood at). Its row is left as it was: sy moves by 0.2%.
+- **Moving and transforming stages:** measured as they are in the first 30 seconds or so.
+  ASL alternates (a button held on the SSS) are not measured; only the default layout is.
+
+**Stand-ins**, one rule for every live row:
+- A stage with no platform: Final Destination, as the replay rows did.
+- Otherwise: the Melee stage with platforms (Yoshi's Story, Fountain, Battlefield, Dream Land,
+  Pokémon Stadium) minimising |log sx| plus the best |log sy|. The best is over each pair of a P+
+  platform (its height above the floor) and the Melee stage's side or top platform.
+- That platform is lined up only if 0.8 ≤ sy ≤ 1.25. The floor is the longest flat stretch walked
+  on.
+
+**Page 0** (the five stages the replays never had):
+
+| P+ stage (id) | Edges | Floor y | Platforms (x) | Melee stage | sx, ox, sy, oy |
+|---|---|---|---|---|---|
+| Castle Siege (0x19) | -65.0 / 66.0 | 0 left, ramps to 10 (x -14..18) | 27.0 (left), 36.0 (right) | Battlefield, approx. | 1.0443, -0.522, 1.0074, 0 |
+| Golden Temple (0x47) | ±70.2 | 15.3 | 41.0 and 71.0 (centre, stacked) | Battlefield, approx. | 0.9744, 0, 0.9767, -14.94 |
+| Ceres Space Colony (0x49) | -78.25 / 78.0 | 0.35 | 27.0 (left), 52.0 (right) | Dream Land, approx. | 0.9891, +0.124, 0.9957, -0.35 |
+| Distant Planet (0x1D) | -89.25 / 92.41 | 0 | 26.12 (sides), 33.93, 35.73 (outer) | Pokémon Stadium, approx. | 0.9661, -1.526, 0.9571, 0 |
+| Metal Cavern (0x05) | ±66.02 | 0 | 30.42 (one wide, centre) | Battlefield, approx. | 1.0360, 0, 0.8942, 0 |
+
+Castle Siege is its first part: the floor and platforms change later in the match.
+
+**Pages 1 and 2** (the casual stages). 16 have one main floor at the start and get rows by the rule:
+
+| P+ stage (id) | Edges | Floor y | Platform lined up | Melee stage | sx, ox, sy, oy | Notes |
+|---|---|---|---|---|---|---|
+| Peach's Castle (0x2F) | ±40.81 | -11.92 | none | Yoshi's Story, approx. | 1.3722, 0, 1.0000, +11.92 | roof: -11.92 in the middle, -15.89 at the edges; platforms ~19.5 not lined up |
+| Kongo Jungle (0x07) | ±70.99 | -0.03 | 52.74 (top) | Battlefield, approx. | 0.9635, 0, 1.0309, +0.0309 | floor dips to -10 in the middle; turning platforms 46-57 |
+| Rumble Falls (0x08) | -89.64 / 89.1 | 28.3 | 50.34 (side) | Pokémon Stadium, approx. | 0.9819, +0.2651, 1.1343, -32.1009 | scrolls: as at the start; middle floor 21.33 |
+| Hyrule Castle (0x33) | -52.26 / 77.2 | -0.1 | 26.0 (side) | Battlefield, approx. | 1.0567, -13.177, 1.0421, +0.1042 | also 51.8, 77.7 |
+| Spear Pillar (0x15) | -81.28 / 84.18 | 0.0 | 52.4 (top) | Dream Land, approx. | 0.9340, -1.3543, 0.9814, 0 | also 20.4, 22.2, 37.64 |
+| Lylat Cruise (0x13) | ±80.0 | 0.0 | 28.0 (side) | Dream Land, approx. | 0.9659, 0, 1.0765, 0 | tilts; edges at -7.7 |
+| Infinite Glacier (0x17) | -114.89 / 115.34 | 10.63 | 37.91 (side) | Pokémon Stadium, approx. | 0.7623, -0.1715, 0.9164, -9.7416 | floor 9.5 (left) to 10.6 (right) |
+| Skyworld (0x1E) | -64.61 / 45.91 | 0.0 | 52.0 (top) | Yoshi's Story, approx. | 1.0134, +9.4752, 0.8077, 0 |  |
+| PictoChat (0x24) | ±86.4 | -0.02 | 53.39 (top) | Dream Land, approx. | 0.8943, 0, 0.9628, +0.0193 | drawings come and go (edges seen at -3 to -11) |
+| WarioWare, Inc. (0x4D) | -56.82 / 59.65 | 11.58 | 36.5 (side) | Yoshi's Story, approx. | 0.9616, -1.3607, 0.9410, -10.897 | Yoshi's Island's edges and platforms (replay row 0x0D) |
+| Bell Tower (0x48) | ±141.0 | 0.0 | none | Final Destination, approx. | 0.6068, 0, 1.0000, 0 |  |
+| Norfair (0x0B) | ±36.0 | 0.0 | 25.0 (side) | Yoshi's Story, approx. | 1.5556, 0, 0.9380, 0 | also 50.0 |
+| Hanenbow (0x25) | ±94.4 | 10.2 | 37.75 (side) | Pokémon Stadium, approx. | 0.9296, 0, 0.9074, -9.2559 | leaves tilt |
+| Dracula's Castle (0x40) | ±80.55 | 48.75 | 101.97 (top) | Dream Land, approx. | 0.9593, 0, 0.9663, -47.1061 | floor rises to 49.5 at the ends |
+| Dead Line (0x44) | -79.68 / 79.75 | -20.09 | 32.89 (top) | Dream Land, approx. | 0.9693, -0.0339, 0.9707, +19.5005 | also 2.71 |
+| Subspace (0x4E) | ±90.0 | 0.0 | 21.53 (side) | Pokémon Stadium, approx. | 0.9750, 0, 1.1612, 0 |  |
+
+**Not measured** (24, all on pages 1 and 2: `stage_transform` gives None, and the AI reads them as
+Battlefield, unscaled, and says so):
+
+- **Walls, or too wide to cross in the time:** Shadow Moses Island (walls at about ±66.5; a
+  wall stops a fighter by its own width, not calibrated), Training Room, Hyrule Temple.
+- **Walk-offs, where the two ports' walks disagreed:** Halberd (it starts at its dock, with
+  walk-offs at ±229), Port Town Aero Dive, Flat Zone 2, Mario Circuit (±179, a bridge at 50.7),
+  Onett, Dinosaur Land, Mushroom Kingdom.
+- **No single main floor at the start** (each fighter ended on a different floor, or the floor
+  moves): Saffron City, Fourside, Jungle Japes, Clock Town, Cookie Country, Venus Lighthouse,
+  Minecart Madness, Rainbow Cruise, Poké Floats, Big Blue, Corneria, Pirate Ship, Venom, Planet
+  Zebes.
+
+**Still open:**
+
+- The stages above. A walk-off stage's edges could be the last grounded x before the fall, but
+  each stage needs a look at its layout first.
+- ASL alternates; moving, scrolling, tilting and transforming stages past their start.
+- Stand-ins: the AI knows only Melee's six legal stages. Lining up a P+-only stage's edges and
+  one platform makes the numbers plausible, not the layout.
+- **The replay rows:** the live method gives the same edges on the five checked. Pokémon Stadium
+  2's heights are 0.03-0.04 off (left as they were).
+
 ### 9. Menus
 
 Done 2026-12-14 on the owner's CachyOS machine: Brawl Online's Dolphin v0.2.44, P+ v3.2.1, NTSC-U

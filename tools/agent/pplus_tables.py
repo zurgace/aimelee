@@ -98,9 +98,11 @@ MELEE_GEOMETRY = {
 
 # P+ stage id -> (Melee stage, exact, the main platform's left and right edge, its height, and
 # (a P+ platform's height, "side" or "top": the Melee platform it lines up with) or None).
-# Measured in the owner's replays: the extremes of grounded x at the main platform's height, and
-# the heights fighters stood at (PPLUS.md "2. Replays and tables"). Not exact: a P+-only stage, as
-# the Melee stage with the nearest width and platforms.
+# The first 16 measured in the owner's replays: the extremes of grounded x at the main platform's
+# height, and the heights fighters stood at (PPLUS.md "2. Replays and tables"). The rest measured
+# live, scripted (PPLUS.md "8. Stages"): a walking fighter teeters 1.60 inside the edge and stands
+# 0.01 above a surface; moving and transforming stages as they are at the start. Not exact: a
+# P+-only stage, as the Melee stage with the nearest width and platforms.
 STAGES = {
     0x01: (BATTLEFIELD, True, -68.40, 68.40, 0.0, (54.40, "top")),
     0x02: (FINAL_DESTINATION, True, -85.55, 85.55, 0.0, None),
@@ -118,6 +120,29 @@ STAGES = {
     0x0D: (YOSHIS_STORY, False, -56.81, 59.65, 11.60, (60.80, "top")),  # Yoshi's Island
     0x1C: (YOSHIS_STORY, False, -58.23, 58.23, 11.60, (36.50, "side")),  # Wario Land
     0x43: (DREAMLAND, False, -78.85, 78.55, 0.0, None),  # Sky Sanctuary Zone
+    # Measured live (PPLUS.md "8. Stages").
+    0x19: (BATTLEFIELD, False, -65.0, 66.0, 0.0, (27.0, "side")),  # Castle Siege, first part: floor 10 right
+    0x47: (BATTLEFIELD, False, -70.2, 70.2, 15.3, (71.0, "top")),  # Golden Temple
+    0x49: (DREAMLAND, False, -78.25, 78.0, 0.35, (52.0, "top")),  # Ceres Space Colony (52 on the right)
+    0x1D: (POKEMON_STADIUM, False, -89.25, 92.41, 0.0, (26.12, "side")),  # Distant Planet
+    0x05: (BATTLEFIELD, False, -66.02, 66.02, 0.0, (30.42, "side")),  # Metal Cavern (one wide platform)
+    # Pages 1 and 2: those with one main floor at the start (PPLUS.md "8. Stages" lists the rest).
+    0x2F: (YOSHIS_STORY, False, -40.81, 40.81, -11.92, None),  # Peach's Castle: roof, -15.89 at the edges
+    0x07: (BATTLEFIELD, False, -70.99, 70.99, -0.03, (52.74, "top")),  # Kongo Jungle: turning platforms
+    0x08: (POKEMON_STADIUM, False, -89.64, 89.1, 28.3, (50.34, "side")),  # Rumble Falls: scrolls
+    0x33: (BATTLEFIELD, False, -52.26, 77.2, -0.1, (26.0, "side")),  # Hyrule Castle
+    0x15: (DREAMLAND, False, -81.28, 84.18, 0.0, (52.4, "top")),  # Spear Pillar
+    0x13: (DREAMLAND, False, -80.0, 80.0, 0.0, (28.0, "side")),  # Lylat Cruise: tilts
+    0x17: (POKEMON_STADIUM, False, -114.89, 115.34, 10.63, (37.91, "side")),  # Infinite Glacier
+    0x1E: (YOSHIS_STORY, False, -64.61, 45.91, 0.0, (52.0, "top")),  # Skyworld
+    0x24: (DREAMLAND, False, -86.4, 86.4, -0.02, (53.39, "top")),  # PictoChat: drawings come and go
+    0x4D: (YOSHIS_STORY, False, -56.82, 59.65, 11.58, (36.5, "side")),  # WarioWare, Inc.: Yoshi's Island's shape
+    0x48: (FINAL_DESTINATION, False, -141.0, 141.0, 0.0, None),  # Bell Tower
+    0x0B: (YOSHIS_STORY, False, -36.0, 36.0, 0.0, (25.0, "side")),  # Norfair
+    0x25: (POKEMON_STADIUM, False, -94.4, 94.4, 10.2, (37.75, "side")),  # Hanenbow: leaves tilt
+    0x40: (DREAMLAND, False, -80.55, 80.55, 48.75, (101.97, "top")),  # Dracula's Castle
+    0x44: (DREAMLAND, False, -79.68, 79.75, -20.09, (32.89, "top")),  # Dead Line
+    0x4E: (POKEMON_STADIUM, False, -90.0, 90.0, 0.0, (21.53, "side")),  # Subspace
 }
 
 
