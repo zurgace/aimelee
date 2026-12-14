@@ -29,6 +29,8 @@ Open P+ items. The details are in [PPLUS.md](PPLUS.md): sections 3 (slippi-ai pl
 - **The AI restarts in place after a crash**, up to 5 times a match.
 - **8 more AI fighters** and every fighter's total jumps, read live (section 7).
 - **The menus:** `to_css` reads the main menu's cursor (section 9).
+- **Stages** (section 8): `STAGES` has 37 of P+'s 61 stages, page 0 complete. `pick_stage` reaches
+  all three pages of the stage select.
 
 ## Still open
 
@@ -44,7 +46,11 @@ Open P+ items. The details are in [PPLUS.md](PPLUS.md): sections 3 (slippi-ai pl
   - shield hits by fighters other than Fox, Marth and Falco;
   - Sheik turning into Zelda mid-match;
   - the new fighters against a P1 who fights back.
-- [ ] **Stages:** a stage `stage_transform` hasn't measured is read as Battlefield.
+- [ ] **Stages:** 24 casual stages are still read as Battlefield (section 8 lists them).
+  - Walls: Shadow Moses Island, Training Room, Hyrule Temple.
+  - Walk-offs: Halberd, Mario Circuit, Flat Zone 2 and others.
+  - No single main floor: Saffron City, Rainbow Cruise, Poké Floats and others.
+  - Alternate stage layouts (a button held on the stage select) aren't measured.
 
 ## Put off
 
