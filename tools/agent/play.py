@@ -79,7 +79,8 @@ Options:
                      installs it, with P+ and your Brawl disc) boots P+
                      offline and the newer Phillip plays P2 (pplus_agent.py;
                      Linux only for now). --character picks its fighter:
-                     falco, fox, marth or random (default)
+                     falco, fox, marth, falcon, luigi, peach, samus, sheik,
+                     puff, pikachu, yoshi or random (default)
 
 The game runs with MELEE_PREWARM=0 (melee-pc's background disc prewarm can
 crash the boot; see NOTES.md) unless you set MELEE_PREWARM yourself.
@@ -431,7 +432,8 @@ def agent_params(phillip, agent):
     return params
 
 
-PPLUS_CHARACTERS = ("falco", "fox", "marth", "random")  # pplus_agent.AI_CHARACTERS
+PPLUS_CHARACTERS = ("falco", "fox", "marth", "falcon", "luigi", "peach", "samus", "sheik", "puff",
+                    "pikachu", "yoshi", "random")  # pplus_agent.AI_CHARACTERS
 
 
 def pplus_command(python, model, character):

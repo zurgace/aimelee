@@ -67,6 +67,8 @@ class OptionsTest(unittest.TestCase):
         self.assertEqual(launcher.play_args(opts), ["--game", "pplus", "--character", "marth"])
         opts = launcher.load_options({"launcher": {"game": "brawl", "pplus_character": "kirby"}}, environ={})
         self.assertEqual((opts["game"], opts["pplus_character"]), ("melee", "random"))
+        import play
+        self.assertEqual({v for v, _ in launcher.PPLUS_CHARACTERS}, set(play.PPLUS_CHARACTERS))
 
     def test_missing_disc_and_bad_brain(self):
         opts = launcher.load_options({"disc": "/nonexistent.iso", "launcher": {"brain": "x"}}, environ={})

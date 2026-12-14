@@ -60,7 +60,9 @@ BRAINS = [
     ("classic", "2017 agents only"),
 ]
 GAMES = [("melee", "Melee"), ("pplus", "Project+ (in Brawl Online's Dolphin; Linux)")]
-PPLUS_CHARACTERS = [("random", "Random"), ("falco", "Falco"), ("fox", "Fox"), ("marth", "Marth")]
+PPLUS_CHARACTERS = [("random", "Random"), ("falco", "Falco"), ("fox", "Fox"), ("marth", "Marth"),
+                    ("falcon", "Captain Falcon"), ("luigi", "Luigi"), ("peach", "Peach"), ("samus", "Samus"),
+                    ("sheik", "Sheik"), ("puff", "Jigglypuff"), ("pikachu", "Pikachu"), ("yoshi", "Yoshi")]
 DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False, "box": False,
             "game": "melee", "pplus_character": "random"}
 
@@ -594,7 +596,7 @@ class Launcher:
         pick.pack(fill="x", pady=(4, 0))
         ttk.Label(pick, text="In Project+, the newer Phillip plays:").pack(side="left")
         self.pplus_character = tk.StringVar(value=dict(PPLUS_CHARACTERS)[self.opts["pplus_character"]])
-        self.pplus_box = ttk.Combobox(pick, state="readonly", width=10, textvariable=self.pplus_character,
+        self.pplus_box = ttk.Combobox(pick, state="readonly", width=14, textvariable=self.pplus_character,
                                       values=[text for _, text in PPLUS_CHARACTERS])
         self.pplus_box.pack(side="left", padx=6)
         ai = self.ai_frame = ttk.LabelFrame(self.options, text="AI", padding=8)

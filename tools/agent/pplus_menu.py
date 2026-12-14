@@ -15,8 +15,10 @@ HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 MAIN_MENU, TITLE = "muMenuMa", "scTitle"  # scene names (muMenuMain)
 
-# CSS ids (MuSelchkind) and stage kinds used by the checks.
-FOX, MARTH, FALCO = 0x07, 0x11, 0x13
+# CSS ids (MuSelchkind) of the fighters the AI plays, each checked live (the hand's `under`, then the
+# match's ftKind), and the stage kinds used by the checks.
+SAMUS, YOSHI, FOX, PIKACHU, LUIGI, CAPTAIN_FALCON = 0x03, 0x05, 0x07, 0x08, 0x09, 0x0A
+PEACH, SHEIK, MARTH, FALCO, JIGGLYPUFF = 0x0D, 0x0F, 0x11, 0x13, 0x23
 BATTLEFIELD, FINAL_DESTINATION = 0x01, 0x02
 
 
