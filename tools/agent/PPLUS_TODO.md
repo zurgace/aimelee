@@ -1,27 +1,50 @@
 # P+: still to do
 
-Open P+ items. The details are in [PPLUS.md](PPLUS.md), sections 3 (slippi-ai plays P+) and 4
-(fine-tune and Gomi's Falco).
+Open P+ items. The details are in [PPLUS.md](PPLUS.md): sections 3 (slippi-ai plays P+), 4
+(fine-tune and Gomi's Falco), 6 (jumps, shield and the ledge), 7 (more fighters), 8 (stages) and 9
+(menus).
 
 ## For the owner
 
 - [ ] **Play a P+ match against slippi-ai from the launcher** (Linux): choose Project+, then Play.
-      Note how it plays against someone who fights back.
+      Note how it plays against someone who fights back. 8 more fighters to try (section 7).
 - [ ] **The full training runs** (slippi-env, `tools/agent`, hours each, at nice 19):
       `pplus_train.py` (the P+ base, `gomi/pplus/model`), then `pplus_train.py --falco` (Gomi's
       Falco for P+, `gomi/falco-pplus/model`).
+  - Run them on today's `main`: the training data changed on 2026-12-14. Shield, jumps and
+    intangibility now follow P+'s live rules, and Meta Knight and Pit have 4 jumps.
 
-## Align live play and the training data
+## Done 2026-12-14
 
-Done 2026-12-11 (PPLUS.md "5. After the merge"): Randall, `derive()` checked against a live match,
-the trained models in play. What is left of it:
+- **Jumps, shield and the ledge** (section 6):
+  - `derive()` follows P+'s live rules for jumps and the shield.
+    - Jumps left agree on every frame of every live trace, with one exception: two of Yoshi's
+      double jumps.
+    - The shield is off by 0.13 on average, down from 1.93 before.
+  - Intangibility is read from the replays now.
+  - The ledge options and getups were traced live.
+- **The live hit status was the wrong field:** the AI saw only Fox and Falco as intangible, never
+  Marth and most others. Fixed in `pplus_state`.
+- **One extra frame of input delay** for P+ (`CONSOLE_DELAY`).
+- **The AI restarts in place after a crash**, up to 5 times a match.
+- **8 more AI fighters** and every fighter's total jumps, read live (section 7).
+- **The menus:** `to_css` reads the main menu's cursor (section 9).
 
-- [ ] **Fox's up-B and the like:** live play reads all jumps used from the special's first frame;
-      `derive()` only from Fall_Special (27 frames in the traced match).
-- [ ] **Hits on the shield** cost more than the drain live; the replays don't have the hit, so
-      the derived shield runs high after one (0.64 off on average in the traced match).
-- [ ] **Not traced yet:** the shield after a break, the other ledge options and getups, and
-      multi-jumpers.
+## Still open
+
+- [ ] **The AI's own specials, unmapped:** they read as standing or falling.
+  - Jigglypuff: 9.7% of her frames, mostly Rest.
+  - Yoshi: 8.1%. Pikachu: 4.9%.
+  - Luigi, Peach and Sheik: under 1%.
+- [ ] **Specials that spend every jump:** traced for the AI's 11 fighters. Other fighters keep
+      Melee's rule in `derive()` until traced (`SPEND`).
+- [ ] **Not traced live:**
+  - the ledge's slow options (the replays stand in);
+  - Marth's up-B from the ground;
+  - shield hits by fighters other than Fox, Marth and Falco;
+  - Sheik turning into Zelda mid-match;
+  - the new fighters against a P1 who fights back.
+- [ ] **Stages:** a stage `stage_transform` hasn't measured is read as Battlefield.
 
 ## Put off
 
@@ -35,19 +58,5 @@ the trained models in play. What is left of it:
   - Cost: about 150 lines plus tests, then a check on a Windows PC with Brawl Online.
   - To measure first: whether a read when the frame counter changes can catch a half-updated
     frame.
-
-## The agent
-
-- [ ] **One extra frame of input delay:** P+ shows a pad a frame later than Melee does, and
-      `SlippiBrain` still assumes no console delay.
-- [ ] **Not read from P+:** projectiles (Falco's and Fox's lasers), items, and Nana (Ice Climbers).
-- [ ] **More AI fighters:** only Falco, Fox and Marth have their character-select ids checked.
-- [ ] **Total jumps for multi-jumpers** (Jigglypuff and others): only two-jump fighters are
-      checked.
-- [ ] **Stages:** a stage `stage_transform` hasn't measured is read as Battlefield.
-- [ ] **Ledge options:** climbing, rolling, attacking and jumping from the ledge are not checked
-      live; the AI only ever dropped.
-- [ ] **No restart:** an agent crash closes Dolphin, and nothing restarts the AI the way Melee's
-      `play.py` does.
-- [ ] **Menus:** `pplus_menu.to_css` drives Brawl Online 0.2.44's Online menu without reading the
-      cursors. A Brawl Online update can break it; `pplus_agent.py --smoke` shows it at once.
+- [ ] **Not read from P+** (put off by the owner, 2026-12-14): projectiles (Falco's and Fox's
+      lasers), items, and Nana. Ice Climbers stay out of the AI's fighters until Nana is read.
