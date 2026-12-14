@@ -101,9 +101,10 @@ SHIELD_REGEN = 0.07         # a frame otherwise: Melee's, and P+'s live (1,294 f
 SHIELD_AFTER_BREAK = 30.0
 ALL_JUMPS = 99              # jumps used once helpless: none left, whatever the fighter's total
 FIRST_FRAME = -123  # a replay's frame 0 as live play numbers it (pplus_agent.FIRST_FRAME)
-# Total jumps per ftKind; 2 for the rest. Lower bounds: the most seen in one airtime in the owner's
-# replays (Meta Knight and Pit jump again through FLY). The live link reads the real ones.
-TOTAL_JUMPS = {0x16: 3, 0x17: 3}
+# Total jumps per ftKind, the ground one included, read live (pplus_state's total_jumps) for every
+# fighter on P+ v3.2.1's character select: Kirby, Jigglypuff, Meta Knight, Pit, King Dedede,
+# Charizard; 2 for the rest.
+TOTAL_JUMPS = {0x05: 6, 0x25: 6, 0x16: 4, 0x17: 4, 0x20: 4, 0x1D: 3}
 
 
 def derive(status, situation, motion_frame):
