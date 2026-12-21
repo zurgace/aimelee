@@ -117,6 +117,7 @@ def status_for(line, brain="auto"):
     None. A later line replaces an earlier one in the same slot."""
     line = _STAMP.sub("", line.strip())
     rules = [
+        ("play: downloading Phillip", "setup", "Downloading Phillip's 2017 agents (first time only)..."),
         ("play: exporting", "setup", "Converting the 2017 agents (first time only: a few minutes)..."),
         ("play: setting up the newer Phillip", "setup",
          "Setting up the newer Phillip (first time only: several minutes, about 2.5 GB)..."),
@@ -599,7 +600,7 @@ class Launcher:
         self.pplus_box = ttk.Combobox(pick, state="readonly", width=14, textvariable=self.pplus_character,
                                       values=[text for _, text in PPLUS_CHARACTERS])
         self.pplus_box.pack(side="left", padx=6)
-        ai = self.ai_frame = ttk.LabelFrame(self.options, text="AI", padding=8)
+        ai = ttk.LabelFrame(self.options, text="AI", padding=8)
         ai.pack(fill="x", pady=(8, 0))
         self.brain = tk.StringVar(value=self.opts["brain"])
         self.brain_buttons = [ttk.Radiobutton(ai, text=text, value=value, variable=self.brain)
@@ -627,7 +628,7 @@ class Launcher:
         self.train_button.pack(side="right")
         self.train_bar = ttk.Progressbar(ai, mode="indeterminate", maximum=100)   # shown while she trains
         self.gomi_changed()
-        game = self.melee_frame = ttk.LabelFrame(self.options, text="Melee", padding=8)
+        game = ttk.LabelFrame(self.options, text="Melee", padding=8)
         game.pack(fill="x", pady=(8, 0))
         self.p2_pick = tk.BooleanVar(value=self.opts["p2_pick"])
         ttk.Checkbutton(game, text="Opening P2's door gives it a random character the AI plays",
@@ -855,7 +856,7 @@ class Launcher:
             def log(msg):
                 lines.append(msg)
                 self.lines_q.put(f"gomi: {msg}")
-            falco = Path(os.environ.get("GOMI_DIR") or HERE / "gomi") / "falco"
+            falco = gomi_dir() / "falco"
             gomi_replays.learn(folder, falco.parent, log=log)
             taught = (gomi_replays.Teacher(falco / "teacher.json").lines()
                       + gomi_replays.gomi_clips.Clips(falco / "clips.json").lines())
@@ -911,7 +912,6 @@ class Launcher:
             if self.train_stop.is_set():
                 self.lines_q.put(("paused", "Paused before it began."))
                 return
-            import gomi_train
             gomi_train.paths(gomi_dir())["pause"].unlink(missing_ok=True)    # an old request: this run is wanted
             lines = []
             proc = self.trainer = subprocess.Popen(
@@ -1082,6 +1082,8 @@ class Launcher:
                     continue
                 self.lines.append(line)
                 self.append(line)
+                if line.startswith("play: slippi-ai is not available"):
+                    self.mode = "classic"      # agent.py alone: ready once it connects
                 st = status_for(line, self.mode)
                 if st is not None:
                     self.set_status(*st)
