@@ -13,7 +13,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -263,12 +262,3 @@ def require_disc(args):
         sys.exit("pass --iso <your NTSC-U 1.02 disc> (or set MELEE_DISC)")
     if not Path(args.melee).exists():
         sys.exit(f"{args.melee} not found: build first (cmake -B build -G Ninja && ninja -C build)")
-
-
-def wait_for(pred, timeout):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if pred():
-            return True
-        time.sleep(0.01)
-    return False

@@ -41,7 +41,7 @@ TECHS = {
     "wavedash": "wavedashing (jump, air dodge diagonally into the ground, slide)",
     "waveland": "wavelanding (air dodge into the ground or a platform while falling)",
     "shield_drop": "shield dropping (from shield, straight through a platform)",
-    "multishine": "multishining (shine, jump out of it, shine again: Fox only)",
+    "multishine": "multishining (shine, jump out of it, shine again: Fox and Falco)",
 }
 
 # StKind -> x of the stage's edge while standing on it (libmelee's
@@ -71,7 +71,6 @@ TUMBLING = 0x26
 HELPLESS = (0x23, 0x24, 0x25)          # FallSpecial after Up-B
 DAMAGE = range(0x4B, 0x5C)
 DOWN = range(0xB7, 0xC7)                # missed tech: lying, getting up
-SHIELD = range(0xB2, 0xB6)
 OWN_GRAB = range(0xD4, 0xDF)            # Mario holding someone
 GRABBED = range(0xDF, 0xE9)             # someone holding Mario
 LEDGE = (0xFC, 0xFD)                    # CliffCatch, CliffWait
@@ -126,7 +125,6 @@ MENUS = {
     "defend": ("shield", "retreat", "wait", "grab", "shine", "crouch_shine", "copy"),
     "zone": ("zone", "retreat", "wait", "dash_in", "shine", "copy"),
 }
-FACE_FIRST = ("grab", "dtilt", "jab", "smash", "zone", "shine")   # only when facing them
 BUSY = (set(range(0x2C, 0x41)) | set(AERIAL_LANDINGS) | {LANDING_SPECIAL, 0xE9, 0xEA, 0xEB}
         | set(TECHS_NOW) | set(GETTING_UP) | set(LYING))
 

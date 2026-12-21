@@ -173,7 +173,7 @@ class Teacher(gomi_reads.Rival):
         return out
 
 
-def learn_replay(teacher, data, log=print, name="replay", clips=None):
+def learn_replay(teacher, data, clips=None):
     """Learn from one replay's bytes: every Falco port teaches (the Teacher, when given; its
     clips, when `clips` is). Returns how many ports taught."""
     replay = read_replay(data)
@@ -249,7 +249,7 @@ def learn(source, gomi_dir, log=print):
             if not new and key in clips.data["files"]:
                 continue
             try:
-                n = learn_replay(teacher if new else None, read(), log, key, clips)
+                n = learn_replay(teacher if new else None, read(), clips)
             except (ValueError, struct.error, IndexError, OSError) as e:
                 log(f"skipping {key.rsplit(':', 1)[0]} ({e})")
                 n = 0

@@ -11,7 +11,7 @@ the ledge for its whole charge.
 import math
 
 import mario_moves as base
-from mario_moves import NEUTRAL, A, B, R, X, Z, pad, sign, situation  # noqa: F401  (situation: same reading)
+from mario_moves import NEUTRAL, A, B, R, X, pad, sign, situation  # noqa: F401  (situation: same reading)
 
 FOX = 0x02  # CKind
 NAME = "Fox"

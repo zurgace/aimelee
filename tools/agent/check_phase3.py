@@ -84,7 +84,7 @@ def run(args):
         except ConnectionError as e:
             report.check("observer connects after the kill", False, str(e))
 
-        agent2, lines2 = start_agent(game, args.weights, "2", 2)
+        agent2, _ = start_agent(game, args.weights, "2", 2)
         code = game.wait(timeout=240)
         try:
             agent2.wait(timeout=20)
