@@ -221,12 +221,11 @@ def main():
     for name in args.agents:
         path = export_weights.agent_dir(args.phillip, name)
         npz = args.weights / (name.replace("/", "_") + ".npz")
-        actor, _ = export_weights.load_actor(args.phillip, path, {"epsilon": args.epsilon})
         if not npz.exists():
-            arrays, meta = export_weights.resolve(actor)
             print(f"{name}: no {npz}; export it first with export_weights.py")
             all_ok = False
             continue
+        actor, _ = export_weights.load_actor(args.phillip, path, {"epsilon": args.epsilon})
         model = phillip_model.PhillipModel(npz)
         model.epsilon = args.epsilon  # the TF graph was built with it
         err, err64, noise = numeric(actor, model, args.cases, args.seed)
