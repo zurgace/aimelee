@@ -31,7 +31,6 @@
 <div class="setting"><div class="description"><h3>Reverb</h3><p>Stage reverb and echo.</p></div><button id="reverb">On</button></div>
 <div class="setting"><div class="description"><h3>Performance display</h3></div><button id="fps">FPS counter</button></div>
 <div class="setting"><div class="description"><h3>UI scale</h3><p>Scale launcher and overlay elements.</p></div><div class="slider-control"><input type="range" id="scale" min="75" max="150" step="25" value="100" /><span id="scale-val" class="slider-value">100%</span></div></div>
-<div class="setting"><div class="description"><h3>Check for updates</h3><p id="port-update-status">Up to date</p></div><button id="port-check-update">Check now</button></div>
 </div>
 <div id="page-online" class="page">
 <div class="setting"><div class="description"><h3>Player name</h3><p>1–8 letters or digits. Changes apply to the next search.</p></div><input type="text" id="net-name" maxlength="8" value="PLAYER" /></div>

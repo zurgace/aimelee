@@ -17,6 +17,7 @@ what's next; the player guide is the [README](../../README.md).
 | Rejected: modding doldecomp/melee (GameCube-only), replacing Melee's CPU AI (edits game logic), running Phillip in C (harder to verify). | |
 | Training Mode is the real TM-CE in Dolphin (`tmce.py`). A rebuilt "Training Lab" in `src/pc` was built and then removed (commit 9388e57) at the user's request. | TM-CE is PowerPC code patched into the disc; melee-pc can't run it. Neither TM-CE (license unstated) nor Dolphin is shipped. |
 | Gomi is not packaged into the Windows zip any further (her GitHub repo is private to the owner). | User's instruction. |
+| melee-pc's update check never runs, and its settings are gone from the menus (`launcher.rml`, `port-menu.rml`). | It offers melee-pc's releases, which have no AI. `updater.cpp` and the handlers stay as upstream has them, for easy syncs. |
 | The Controller window (`controller.py`) reads the adapter through the game: `melee --pad-monitor` (`gcadapter.c`), no disc, no window. | The same raw path a match reads, no new dependency (Python would need libusb, which the Windows SDL3.dll keeps inside), and no Dolphin or test disc for a PhobGCC owner. |
 
 ## 2017 Phillip port

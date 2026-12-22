@@ -167,14 +167,6 @@
               </div>
             </div>
             <div class="setting">
-              <div class="description"><h3>Check for updates on launch</h3><p>Automatically query GitHub for new releases on startup.</p></div>
-              <button id="check-updates">On</button>
-            </div>
-            <div class="setting">
-              <div class="description"><h3>Check for updates now</h3><p id="check-status">Melee-PC is up to date.</p></div>
-              <button id="check-now">Check now</button>
-            </div>
-            <div class="setting">
               <div class="description"><h3>Discord community</h3><p>Join the community Discord server.</p></div>
               <button id="settings-discord" class="discord-btn"><img class="discord-icon" src="discord.png" /> Join Discord</button>
             </div>
