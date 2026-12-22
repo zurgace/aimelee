@@ -11,6 +11,7 @@ per match.
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -150,7 +151,7 @@ class AgentLoopTest(unittest.TestCase):
             if i == 200:
                 m1 += [(True, False, 200, False)] * 40
         m2 = [(True, i == 1, i, True) for i in range(1, 181)]
-        script = menu + m1 + menu + m2
+        script = menu + m1 + menu + m2 + menu
         with tempfile.TemporaryDirectory() as tmp:
             npz = Path(tmp) / "tiny.npz"
             make_model(npz)
@@ -158,7 +159,7 @@ class AgentLoopTest(unittest.TestCase):
             game = FakeGame(sock, script)
             game.start()
             proc = subprocess.run([sys.executable, str(AGENT / "agent.py"), "--weights", str(npz),
-                                   "--socket", game.address, "--seed", "3", "--once", "--quiet",
+                                   "--socket", game.address, "--seed", "3", "--once",
                                    "--stats-json", str(Path(tmp) / "stats.json")],
                                   capture_output=True, text=True, timeout=60)
             game.join(10)
@@ -208,7 +209,10 @@ class AgentLoopTest(unittest.TestCase):
         self.assertTrue(releases, "the port is released outside fights")
         self.assertTrue(any(p != bridge.Pad.neutral() for p in expected.values()), "the agent did something")
         self.assertGreater(stats["network_steps"], 100)
-
+        matches = [int(n) for n in re.findall(r"match over: (\d+) network steps", proc.stdout)]
+        self.assertEqual(len(matches), 2, proc.stdout)
+        self.assertGreater(matches[0], matches[1], "each line is its own (shorter) match's")
+        self.assertEqual(sum(matches), stats["network_steps"], "the JSON is the session's")
 
     def test_roster_follows_the_character(self):
         """P2 as Marth (its agent), Roy (Marth's stands in, seeing itself as
