@@ -922,6 +922,8 @@ class Launcher:
                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
                 errors="replace", bufsize=1, creationflags=CREATE_NO_WINDOW if WINDOWS else 0,
                 env=dict(os.environ, PYTHONIOENCODING="utf-8", TF_CPP_MIN_LOG_LEVEL="3"))
+            if self.train_stop.is_set():      # pressed while it was being started: no trainer to ask yet
+                self.ask_trainer_to_pause()
             for line in proc.stdout:
                 line = line.rstrip("\n")
                 say(line)
@@ -947,13 +949,16 @@ class Launcher:
             return
         self.train_stop.set()
         if self.trainer is not None and self.trainer.poll() is None:
-            import gomi_train
-            pause = gomi_train.paths(gomi_dir())["pause"]
-            pause.parent.mkdir(parents=True, exist_ok=True)
-            pause.write_text("")
+            self.ask_trainer_to_pause()
         self.training["pausing"] = True
         self.train_button.configure(text="Pausing...", state="disabled")
         self.show_training()
+
+    def ask_trainer_to_pause(self):
+        import gomi_train
+        pause = gomi_train.paths(gomi_dir())["pause"]
+        pause.parent.mkdir(parents=True, exist_ok=True)
+        pause.write_text("")
 
     def heard_from_training(self, line):
         """One of the trainer's lines: what it says now, and how far it is."""
@@ -1087,6 +1092,8 @@ class Launcher:
                 self.append(line)
                 if line.startswith("play: slippi-ai is not available"):
                     self.mode = "classic"      # agent.py alone: ready once it connects
+                elif line.startswith("play: her Falco is the network"):
+                    self.mode = "slippi"       # her network loads after it connects, as the newer Phillip's
                 st = status_for(line, self.mode)
                 if st is not None:
                     self.set_status(*st)
