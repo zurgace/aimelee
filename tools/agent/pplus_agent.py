@@ -7,7 +7,9 @@
 Runs in slippi-ai's own Python (play.py --game pplus sets it up and starts this). Boots P+ offline
 (pplus_link), seats the AI on port 2 with its character (pplus_menu), and you play port 1 with
 your controller: pick your character and the stage, and play. After a match, Start through the results
-screen takes you back to the character select, for as many matches as you like.
+screen takes you back to the character select, for as many matches as you like. To change the AI's
+character there, as with a token in Melee: place your own token, press A on the AI's, and press A
+again on the fighter you want.
 
 Each frame, P+'s state (pplus_state, from Dolphin's MemoryWatcher) goes through
 pplus_tables.melee_player into the melee.GameState slippi-ai's agent reads, slippi_agent.SlippiBrain
@@ -16,12 +18,13 @@ melee_trigger). What P+ cannot tell it is left neutral: no items or projectiles,
 Fountain platforms, no Nana, and the controllers it was trained without.
 
 --smoke plays it alone: the harness drives both ports through the menus, P1 stands still, the AI
-plays until game set (or --seconds), then the results, the character select and a second match,
-read from its loading on as in real play; it prints a PASS/FAIL report with the step latency and
-frames missed. Linux and macOS only (MemoryWatcher).
+plays until game set (or --seconds). Then the results, the character select, where P1 moves the AI's
+token to another fighter, and a second match, read from its loading on as in real play. It prints a
+PASS/FAIL report with the step latency and frames missed. Linux and macOS only (MemoryWatcher).
 """
 
 import argparse
+import functools
 import json
 import os
 import random
@@ -131,8 +134,8 @@ class Session:
         self.trace = trace  # a text file: one JSON line a step (P+ fighters, the Melee view, the pad)
         self.h, self.w = link.h, link.watch
         self.menu = pplus_menu.Menu(link.h, link.watch)
-        self.roster = None
         self.restarts = 0  # crashes in this match
+        self.p1 = (False, False)  # P1 on the last look: A down, hand empty over the grid
 
     def pad(self, **kw):
         self.h.call("pad_set", **pplus_link.pad_args(self.port, **kw))
@@ -141,6 +144,10 @@ class Session:
         return self.link.proc is not None and self.link.proc.poll() is None
 
     # ---- menus
+
+    @functools.cached_property
+    def roster(self):
+        return [b for b in self.h.read_mem(pplus_menu.ROSTER, 48) if b != 0xFF]
 
     def seated(self):
         css = self.menu.css
@@ -153,8 +160,6 @@ class Session:
             if self.seated():
                 return True
             self.menu.frame()
-        if self.roster is None:
-            self.roster = [b for b in self.h.read_mem(pplus_menu.ROSTER, 48) if b != 0xFF]
         try:
             self.menu.join(self.port)
             self.menu.pick_character(self.port, self.css_id, self.roster)
@@ -163,6 +168,42 @@ class Session:
             self.pad()
             return False
         self.pad()
+        return True
+
+    def p1_presses(self):
+        """The character P1's hand just pressed A on, or None. Look every frame. The hand was empty before the
+        press too: the A that puts their own token down on the AI's character isn't one."""
+        css = self.menu.css
+        empty = css(0, "token") >> 16 == 0 and css(0, "target") == pplus_menu.HAND_EMPTY_OVER_GRID
+        (was_down, was_empty), self.p1 = self.p1, (bool(self.menu.v["p1_buttons"] & bridge.BUTTON_A), empty)
+        if was_down or not self.p1[0] or not (was_empty and empty):
+            return None
+        return pplus_menu.css_under(self.roster, css(0, "x"), css(0, "y"))
+
+    def carry(self):
+        """P1 pressed A on the AI's token: the AI's hand lifts it and goes along with theirs until they
+        put it down; seat() then places it."""
+        self.menu.tap(self.port, "B", frames=1)
+        while self.carrying():
+            self.menu.frame()
+        self.pad()
+
+    def carrying(self):
+        """A frame of carry(). False once P1 pressed A on a fighter the model plays, which is the AI's from
+        now on, or called it off: their own token back in their hand, or off the character select."""
+        css = self.menu.css
+        if self.menu.scene() != pplus_state.SCENE_CSS or css(0, "token") >> 16:
+            return False
+        icon = self.p1_presses()
+        playable = {css_id: name.title() for name, (css_id, ft) in AI_CHARACTERS.items() if self.plays(ft)}
+        if icon in playable:
+            self.css_id = icon
+            self.log(f"the AI now plays {playable[icon]} on P{self.port + 1}")
+            return False
+        if icon is not None:
+            self.log(f"no AI plays that fighter; put its token on {', '.join(playable.values())}")
+        self.menu.pad(self.port, main=[pplus_menu.stick_toward(css(0, k) - css(self.port, k), 3.0, 0.4)
+                                       for k in ("x", "y")])
         return True
 
     def leave_results(self, also=(), every=60):
@@ -197,6 +238,12 @@ class Session:
 
     # ---- a match
 
+    def plays(self, ft_kind):
+        """Whether the loaded model plays this P+ fighter."""
+        import melee
+
+        return T.playable(ft_kind) and self.brain.supports(melee.Character(T.CHARACTERS[ft_kind][0]))
+
     def choose(self, st):
         """slippi-ai's setup for this match, or None when it can't play it (the port stands still)."""
         import melee
@@ -210,8 +257,7 @@ class Session:
             self.log(f"slippi-ai plays one-on-one only ({len(st.fighters)} fighters here)")
             return None
         them = them[0]
-        char, exact = T.CHARACTERS.get(me.ft_kind, (None, False))
-        if not T.playable(me.ft_kind) or not self.brain.supports(melee.Character(char)):
+        if not self.plays(me.ft_kind):
             self.log(f"no AI plays P+ fighter {me.ft_kind:#04x}; P{self.port + 1} stands still this match")
             return None
         if them.ft_kind not in T.CHARACTERS:
@@ -221,7 +267,7 @@ class Session:
         if stage is UNMEASURED_STAGE:
             self.log(f"P+ stage {st.stage:#04x} is not measured: the AI reads it as Battlefield, unscaled")
         self.brain.start_match(self.port + 1, them.port + 1)
-        opp, opp_exact = T.CHARACTERS[them.ft_kind]
+        (char, _), (opp, opp_exact) = T.CHARACTERS[me.ft_kind], T.CHARACTERS[them.ft_kind]
         self.log(f"{slippi_agent.display(melee.Character(char))}: slippi-ai plays P{self.port + 1} vs "
                  f"{slippi_agent.display(melee.Character(opp))}{'' if opp_exact else ' (a stand-in)'} on "
                  f"{melee.Stage(stage[0]).name.replace('_', ' ').title()}")
@@ -305,13 +351,16 @@ class Session:
         self.menu.to_css()
         self.autosave_off()
         self.h.call("pad_clear", port=0)  # P1 back to your controller (to_css drove it)
-        self.log("AI ready: pick your character on P1 and a stage, then play")
+        self.log("AI ready: pick your character on P1 and a stage, then play. To change the AI's character, "
+                 "press A on its token, then on another fighter")
         while self.alive():
             try:
                 scene = self.menu.scene()
                 if scene == pplus_state.SCENE_CSS:
                     if not self.seat():
                         self.menu.frame(120)
+                    elif self.p1_presses() == self.css_id:
+                        self.carry()
                     self.menu.frame()
                 elif scene == pplus_state.SCENE_MATCH:
                     self.match()
@@ -324,6 +373,33 @@ class Session:
 
 
 # ---------------------------------------------------------------- the smoke check
+
+
+def p1_moves_the_token(session, css_id):
+    """P1's part, as the player does it: A on the AI's token, then A on another fighter."""
+    menu = session.menu
+
+    def p1(goal):  # a frame of P1's pad: toward the character's icon, A once on it
+        x, y = pplus_menu.css_icon(session.roster, goal)
+        dx, dy = x - menu.css(0, "x"), y - menu.css(0, "y")
+        if abs(dx) < 1 and abs(dy) < 1:
+            menu.pad(0, buttons=["A"])
+        else:
+            menu.pad(0, main=(pplus_menu.stick_toward(dx, 3.0, 0.4), pplus_menu.stick_toward(dy, 3.0, 0.4)))
+        menu.frame()
+
+    for _ in range(600):
+        p1(session.css_id)
+        if session.p1_presses() == session.css_id:
+            break
+    menu.pad(0)
+    menu.tap(session.port, "B", frames=1)
+    for _ in range(600):
+        if not session.carrying():
+            break
+        p1(css_id)
+    menu.pad(0)
+    session.pad()
 
 
 def smoke(session, args, report):
@@ -376,6 +452,13 @@ def smoke(session, args, report):
     menu.frame(30)
     report.check("results, then the character select, the AI still seated", session.seated(),
                  f"css kind {menu.css(session.port, 'kind')}, under {menu.css(session.port, 'under'):#x}")
+    plays = args.character
+    if args.opponent != plays:  # else both tokens are on one icon, and A picks up P1's own
+        plays = next(n for n, (_, ft) in AI_CHARACTERS.items() if session.plays(ft) and n not in (plays, args.opponent))
+        p1_moves_the_token(session, AI_CHARACTERS[plays][0])
+        report.check("P1 moves the AI's token", session.css_id == AI_CHARACTERS[plays][0] and session.seat(),
+                     f"to {plays}: under the token {menu.css(session.port, 'under'):#x}, "
+                     f"P1's hand target {menu.css(0, 'target')}")
     pages = h.read_mem(pplus_menu.STAGE_PAGES, 0x28)
     kinds = h.read_mem(pplus_menu.STAGE_SLOT_KINDS, 0x100)
     menu.start(0)
@@ -391,6 +474,8 @@ def smoke(session, args, report):
     again, last = session.play_match(until=ten_seconds)
     session.match_over(again, last)
     report.check("a second match: the AI steps again", len(again.steps) > 200, again.line())
+    now = again.first and fighter(again.first, session.port).ft_kind
+    report.check(f"the AI's fighter there is {plays.title()}", now == AI_CHARACTERS[plays][1], f"ftKind {now}")
 
 
 def stop(*_):

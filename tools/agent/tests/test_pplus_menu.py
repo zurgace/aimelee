@@ -92,6 +92,13 @@ class GeometryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             M.css_icon(roster, 7)
 
+    def test_css_under_is_the_icon_at_a_point(self):
+        roster = list(range(100, 143))
+        for css_id in (100, 109, 142):
+            x, y = M.css_icon(roster, css_id)
+            self.assertEqual(M.css_under(roster, x + 3, y - 1.5), css_id)
+        self.assertIsNone(M.css_under(roster, 0.0, -20.0), "below the grid")
+
     def test_sss_icons(self):
         self.assertEqual(M.sss_icon(0), (-18.8, -5.0))
         x, y = M.sss_icon(17)

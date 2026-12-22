@@ -16,6 +16,7 @@ STAGE_SLOT_KINDS = 0x8042C5EC  # slot -> {u8 stage kind, u8 cosmetic}
 NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
+HAND_EMPTY_OVER_GRID = 2       # over the grid, its token placed (3 over that token, 5 READY TO FIGHT)
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 # The SSS's page button (sss.item 53, under the grid on the right): each A shows the next page,
 # 0 -> 1 -> 2 -> 0. The SSS opens on page 0 every visit; no watched value says which page shows.
@@ -54,6 +55,12 @@ def css_icon(roster, css_id):
             return (i - (n - 1) / 2) * 6.3, 13 - 3.25 * row
         i -= n
         row += 1
+
+
+def css_under(roster, x, y):
+    """The character whose icon is at (x, y), or None."""
+    at = ((c, css_icon(roster, c)) for c in roster)
+    return next((c for c, (ix, iy) in at if abs(x - ix) < 3.15 and abs(y - iy) < 1.625), None)
 
 
 def sss_icon(position, count=21):
@@ -184,6 +191,8 @@ class Menu:
         over = lambda: (self.css(port, "under") == css_id and self.css(port, "target") == HAND_OVER_GRID  # noqa: E731
                         and abs(self.css(port, "x") - tx) < 1.5 and abs(self.css(port, "y") - ty) < 1.0)
         for _ in range(3):
+            if self.css(port, "token") >> 16 == 0 and self.css(port, "under") != NO_CHAR:
+                self.tap(port, "B", frames=1)  # placed on another character: pick it back up
             if not self.steer(port, hand, (tx, ty), 3.0, 0.4, over):
                 raise MenuError(f"port {port + 1}'s hand never reached character {css_id:#x}")
             self.frame(4)  # the hand drifts a frame or two after the stick is released
@@ -192,8 +201,6 @@ class Menu:
                 self.frame(20)
                 if self.css(port, "token") >> 16 == 0 and self.css(port, "under") == css_id:
                     return
-                if self.css(port, "token") >> 24 == 0:  # the wrong token placed: pick it back up
-                    self.tap(port, "B", frames=1)
         raise MenuError(f"port {port + 1} could not place its token on character {css_id:#x}")
 
     def start(self, port=0):

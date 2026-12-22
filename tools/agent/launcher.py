@@ -135,10 +135,14 @@ def status_for(line, brain="auto"):
     m = re.match(r"pplus: model (\S+) ready .*; the AI plays (\w+) on P(\d)", line)
     if m:
         return "model", f"The newer Phillip ({m.group(1)}) plays {m.group(2)} on P{m.group(3)}"
+    m = re.match(r"pplus: the AI now plays (\w+) on P(\d)", line)
+    if m:
+        return "model", f"The newer Phillip plays {m.group(1)} on P{m.group(2)}"
     if line.startswith("pplus: run folder"):
         return "game", "Project+ is starting in Brawl Online's Dolphin. Close its window to stop."
     if line.startswith("pplus: AI ready"):
-        return "ai", "AI ready: pick your character on P1 and a stage, then play"
+        return "ai", ("AI ready: pick your character on P1 and a stage, then play. To change the AI's character, "
+                      "press A on its token, then on another fighter")
     m = re.match(r"pplus: (\w[\w .]*): slippi-ai plays (P\d) vs (.+)$", line)
     if m:
         return "match", f"This match: the newer Phillip plays {m.group(1)} ({m.group(2)}) vs {m.group(3)}"

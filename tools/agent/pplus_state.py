@@ -43,6 +43,7 @@ PORTS = 4
 SCENE_MANAGER = 0x805A0060
 GAME_GLOBAL = 0x805A00E0
 GAME_FRAME = 0x901812B4  # g_GameFrame.persistentFrameCounter: +1 a game frame
+P1_BUTTONS = 0x805BAD00  # gfPadSystem's first pad: the buttons down, as GameCube bits (Brawl Online's docs)
 
 # Scenes by the first 8 bytes of their name (two watched words).
 SCENE_CSS, SCENE_SSS, SCENE_MATCH = "scSelctC", "scSelSta", "scMelee"  # scSelctCharacter, scSelStage
@@ -82,7 +83,7 @@ def locations(ports=PORTS):
     """{name: Locations.txt line}. Both fighter instances of each entry are watched (Zelda and
     Sheik swap them), and the entry says which is active."""
     lines = {
-        "frame": _line(GAME_FRAME),
+        "frame": _line(GAME_FRAME), "p1_buttons": _line(P1_BUTTONS),
         "scene0": _line(SCENE_MANAGER, 4, 0, 0), "scene1": _line(SCENE_MANAGER, 4, 0, 4),
         "started": _line(SCENE_MANAGER, 4, 0x54, 0xDC),   # u8 +0xDF is the word's low byte
         "game_set": _line(SCENE_MANAGER, 4, 0x54, 0x74),  # u8 +0x74 is the word's high byte

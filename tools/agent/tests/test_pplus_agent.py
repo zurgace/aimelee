@@ -88,7 +88,7 @@ class FakeBrain:
         self.crash_on, self.rebuilt = set(), 0
 
     def supports(self, character):
-        return True
+        return character is not melee.Character.YOSHI
 
     def start_match(self, port, opponent_port):
         self.ports = (port, opponent_port)
@@ -200,7 +200,7 @@ class MatchLoopTest(unittest.TestCase):
         self.assertIn("P+ stage 0x99 is not measured", logs[0])
 
 
-ROSTER = bytes([M.FOX, M.FALCO, M.MARTH, 0x00, *range(0x30, 0x4F)])  # made up, but for the AI's
+ROSTER = bytes([M.FOX, M.FALCO, M.MARTH, 0x00, M.YOSHI, *range(0x30, 0x4F)])  # made up, but for the AI's
 CODE_MENU = struct.pack(">HBxxHxI4xI4xI4x", 0x34, 0, 0x20, 1, 1, 0x804E0100) + b"Autosave Replays: %s" + bytes(0x40)
 
 
@@ -214,6 +214,7 @@ class Game:
         for i in range(S.PORTS):
             self.values[f"p{i}.port"] = 0xCCCCCCCC
         self.pads, self.held, self.hand = {}, {0: set(), 1: set()}, {0: [0.0, -5.0], 1: [5.0, -5.0]}
+        self.token = {}  # where each placed token lies
         self.written, self.closed, self.play = [], False, play(self)
         self.scene("scSelctC")
         self.values["css0.kind"], self.values["css0.token"] = M.CSS_HUMAN, 1 << 24
@@ -263,14 +264,20 @@ class Game:
             if "A" in pressed:
                 v[f"css{port}.kind"], holding = M.CSS_HUMAN, 1
         elif holding and "A" in pressed and icon != M.NO_CHAR:
-            holding = 0
-        elif not holding and "B" in pressed:
+            holding, self.token[port] = 0, list(hand)
+        elif not holding and ("B" in pressed or "A" in pressed and self.on_token(port)):
             holding = 1
         if holding:
             v[f"css{port}.under"] = icon
         v[f"css{port}.token"] = holding << 24
-        v[f"css{port}.target"] = 7 if holding else 2
+        # Over its own token (3) reads a frame late, the worst case for telling whose token an A is for.
+        v[f"css{port}.target"] = 7 if holding else 3 if self.on_token(port) and "A" not in pressed else 2
+        if port == 0:
+            v["p1_buttons"] = 0x100 * ("A" in now)
         v[f"css{port}.x"], v[f"css{port}.y"] = (struct.unpack(">I", struct.pack(">f", c))[0] for c in hand)
+
+    def on_token(self, port):
+        return all(abs(a - b) < 1 for a, b in zip(self.hand[port], self.token.get(port, (99, 99))))
 
     # The game's own part, a frame a yield.
     def match(self, *kinds, frames=300):
@@ -290,6 +297,14 @@ class Game:
         for i in (0, 1):  # freed, the player number left behind
             v[f"p{i}.id"], v[f"p{i}.0.ft_kind"] = 0xFFFFFFFF, 0
         self.scene("scSelctC")
+
+    def p1(self, css_id, button="A"):
+        """The owner's hand goes to a character's icon and presses a button there."""
+        self.hand[0] = [c + 0.5 for c in M.css_icon(ROSTER, css_id)]
+        yield
+        for buttons in ([button], [button], [], []):
+            self.pads[0] = {"buttons": buttons}
+            yield
 
     def until(self, ok, frames=900):
         for _ in range(frames):
@@ -325,7 +340,48 @@ class ServeTest(unittest.TestCase):
         self.assertEqual([b - a for a, b in zip(steps, steps[1:])], [208] * 3,
                          "each match from both fighters' creation, in the countdown, to game set")
         self.assertEqual(sum("match over" in line for line in self.logs), 3)
+        self.assertNotIn("no AI plays", "".join(self.logs))
         self.assertEqual(self.game.written, [(M.CODE_MENU + 8, "00000000")], "P+'s replay autosave off, once")
+
+    def test_a_token_placed_on_the_wrong_fighter_is_picked_back_up(self):
+        def play(game):
+            yield from game.until(lambda: self.seated(M.FALCO))
+            game.values["css1.under"] = M.FOX
+            yield from game.until(lambda: self.seated(M.FALCO))
+
+        self.serve(play)
+
+    def test_the_player_moves_the_ais_token_to_another_fighter(self):
+        def play(game):
+            v = game.values
+            yield from game.until(lambda: self.seated(M.FALCO))
+            for _ in range(40):  # until the AI is done with its own hand
+                yield
+            for button in "AAAB":  # their own token on Falco too: down, up, down, up
+                yield from game.p1(M.FALCO, button)
+                self.assertTrue(self.seated(M.FALCO), "those presses are for their own token")
+            yield from game.p1(M.FOX)
+            yield from game.p1(M.FALCO)
+            yield from game.until(lambda: v["css1.token"])
+            for unplayable in (0x00, M.YOSHI):  # nobody's, and one this model doesn't know
+                yield from game.p1(unplayable)
+                yield from game.until(lambda: abs(game.hand[1][0] - game.hand[0][0]) < 1)
+                self.assertTrue(v["css1.token"], "still in the AI's hand, which goes along")
+            yield from game.p1(M.MARTH)
+            yield from game.until(lambda: self.seated(M.MARTH))
+            yield from game.match(0x06, 0x11)
+            yield from game.until(lambda: self.seated(M.MARTH))
+            yield from game.p1(M.MARTH)
+            yield from game.until(lambda: v["css1.token"])
+            yield from game.p1(M.FOX, "B")      # their own token back up: called off
+            yield from game.until(lambda: self.seated(M.MARTH))
+
+        self.serve(play)
+        self.assertEqual([line for line in self.logs if "that fighter" in line],
+                         ["no AI plays that fighter; put its token on Falco, Fox, Marth, Falcon, Luigi, Peach, "
+                          "Samus, Sheik, Puff, Pikachu"] * 2)
+        self.assertEqual(self.logs.count("the AI now plays Marth on P2"), 1)
+        self.assertTrue(any(line.startswith("Marth: slippi-ai plays P2 vs Fox") for line in self.logs), self.logs)
 
 
 if __name__ == "__main__":
