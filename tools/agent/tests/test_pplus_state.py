@@ -35,7 +35,7 @@ def match_values(**fighters):
     for key, f in fighters.items():
         i, k = int(key[1:]), f.get("instance", 0)
         v[f"p{i}.port"], v[f"p{i}.char_kind"] = f["port"], f.get("char_kind", 7)
-        v[f"p{i}.active"] = k << 8
+        v[f"p{i}.active"], v[f"p{i}.id"] = k << 8, f.get("id", 0x10001 * i)
         v[f"p{i}.damage"], v[f"p{i}.stocks"] = f32(f.get("damage", 0.0)), f.get("stocks", 4)
         for name, val in dict(ft_kind=6, x=f32(f.get("x", 0.0)), y=f32(f.get("y", 0.0)),
                               prev_x=f32(f.get("prev_x", 0.0)), prev_y=f32(f.get("prev_y", 0.0)),
@@ -88,6 +88,11 @@ class DecodeTest(unittest.TestCase):
         v = match_values(p2=dict(port=1, action=0xFFFFFFFF, stocks=0xFFFFFFFF))
         (f,) = S.decode(v).fighters
         self.assertEqual((f.port, f.action, f.stocks), (1, -1, -1))
+
+    def test_the_last_matchs_freed_entries_are_not_fighters(self):
+        # Brawl frees a finished match's entries (id -1) but leaves their player number.
+        v = match_values(p0=dict(port=0), p1=dict(port=1, id=0xFFFFFFFF))
+        self.assertEqual([f.port for f in S.decode(v).fighters], [0])
 
     def test_outside_a_match(self):
         v = match_values(p0=dict(port=0))

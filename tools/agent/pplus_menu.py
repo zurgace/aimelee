@@ -4,6 +4,8 @@ Start, steer the stage cursor to a stage and press A. Brawl Online 0.2.44's card
 Online menu, and to_css steers the main menu to the character select. Geometry measured live on
 P+ v3.2.1 (PPLUS.md, "1. Live link" and "9. Menus")."""
 
+import struct
+
 import pplus_link
 import pplus_state
 
@@ -35,6 +37,7 @@ STICK = {"up": (128, 226), "left": (30, 128)}
 SAMUS, YOSHI, FOX, PIKACHU, LUIGI, CAPTAIN_FALCON = 0x03, 0x05, 0x07, 0x08, 0x09, 0x0A
 PEACH, SHEIK, MARTH, FALCO, JIGGLYPUFF = 0x0D, 0x0F, 0x11, 0x13, 0x23
 BATTLEFIELD, FINAL_DESTINATION = 0x01, 0x02
+CODE_MENU, CODE_MENU_SIZE = 0x804E0000, 0x2520  # P+'s Code Menu in memory, its options' values in its lines
 
 
 class MenuError(RuntimeError):
@@ -70,6 +73,16 @@ def stage_position(pages, kinds, stage_kind):
             if kinds[2 * slot] == stage_kind:
                 return page, pos
     raise MenuError(f"stage kind {stage_kind:#x} is not on the stage select's pages")
+
+
+def code_menu_value(menu, name):
+    """Where a selection of P+'s Code Menu (`menu`: its bytes) keeps its value, by the start of its text,
+    or None. A line: size u16 +0, type u8 +2 (0 a selection), text offset u16 +5, value u32 +8."""
+    for p in range(0, len(menu) - 0x20, 4):
+        size, kind, text = struct.unpack_from(">HBxxH", menu, p)
+        if kind == 0 and 0x1C <= text < size and menu.startswith(name, p + text):
+            return p + 8
+    return None
 
 
 def stick_toward(d, full_at, deadband):
@@ -211,8 +224,6 @@ class Menu:
             raise MenuError(f"the stage cursor never reached stage {stage_kind:#x}")
         self.frame(4)
         self.tap(port, "A")
-        self.wait(lambda: self.scene() == pplus_state.SCENE_MATCH and self.v["started"] & 0xFF, 1200,
-                  "the match to start")
 
     def start_match(self, chars, stage_kind, start_port=0):
         """chars: {port: CSS id}. Returns once the match has started (GO)."""
@@ -226,6 +237,8 @@ class Menu:
         kinds = self.h.read_mem(STAGE_SLOT_KINDS, 0x100)
         self.start(start_port)
         self.pick_stage(stage_kind, pages, kinds, start_port)
+        self.wait(lambda: self.scene() == pplus_state.SCENE_MATCH and self.v["started"] & 0xFF, 1200,
+                  "the match to start")
         for port in chars:
             self.pad(port)
 

@@ -2,6 +2,7 @@
 match's loop against a scripted watcher and harness. The GameState and loop tests need libmelee
 (slippi-ai's environment) and are skipped elsewhere. No Dolphin or model needed."""
 
+import struct
 import sys
 import types
 import unittest
@@ -12,6 +13,7 @@ sys.path.insert(0, str(HERE.parent))
 
 import bridge  # noqa: E402
 import pplus_agent as A  # noqa: E402
+import pplus_menu as M  # noqa: E402
 import pplus_state as S  # noqa: E402
 
 try:
@@ -157,10 +159,19 @@ class MatchLoopTest(unittest.TestCase):
         session.restarts = A.MAX_RESTARTS
         brain.crash_on = {-123}
         session.match()
-        self.assertTrue(session.broken)
-        self.assertEqual(brain.rebuilt, 0)
+        self.assertIn("stands still until the next match", logs[-1])
         session.match()
         self.assertEqual(brain.frames, [-123], "no more steps")
+        session.w.states = [state(n, f) for n in range(200, 203)]
+        session.match()
+        self.assertEqual(brain.frames, [-123, -123, -122, -121], "the next match starts afresh")
+
+    def test_a_refusal_holds_only_until_the_fighters_change(self):
+        loading = [fighter(0, 0x00), fighter(1, 0x00)]  # no fighter behind the entry yet: it reads as Mario
+        brain, calls, stats, logs, _ = self.run_match([state(n, loading) for n in (1, 2)] + [
+            state(n, [fighter(0, 0x06), fighter(1, 0x13)]) for n in (3, 4)])
+        self.assertEqual(brain.frames, [-123, -122])
+        self.assertIn("no AI plays P+ fighter 0x00", logs[0])
 
     def test_one_step_a_frame_from_minus_123_until_game_set(self):
         f = [fighter(0, 0x06), fighter(1, 0x13)]
@@ -187,6 +198,134 @@ class MatchLoopTest(unittest.TestCase):
         brain, calls, stats, logs, _ = self.run_match([state(n, f, stage=0x99) for n in (1, 2)])
         self.assertEqual(len(brain.frames), 2)
         self.assertIn("P+ stage 0x99 is not measured", logs[0])
+
+
+ROSTER = bytes([M.FOX, M.FALCO, M.MARTH, 0x00, *range(0x30, 0x4F)])  # made up, but for the AI's
+CODE_MENU = struct.pack(">HBxxHxI4xI4xI4x", 0x34, 0, 0x20, 1, 1, 0x804E0100) + b"Autosave Replays: %s" + bytes(0x40)
+
+
+class Game:
+    """P+ as the session sees it: watched values, one frame a poll, and the harness. `play` is a generator
+    that plays the owner's part and the game's own; the window closes when it ends. Entries and frames are
+    Brawl's: fighters created at frames 2 and 92 of a match, GO at 214, freed (id -1) after it."""
+
+    def __init__(self, play):
+        self.values = dict.fromkeys(S.locations(), 0)
+        for i in range(S.PORTS):
+            self.values[f"p{i}.port"] = 0xCCCCCCCC
+        self.pads, self.held, self.hand = {}, {0: set(), 1: set()}, {0: [0.0, -5.0], 1: [5.0, -5.0]}
+        self.written, self.closed, self.play = [], False, play(self)
+        self.scene("scSelctC")
+        self.values["css0.kind"], self.values["css0.token"] = M.CSS_HUMAN, 1 << 24
+
+    def scene(self, name):
+        self.values["scene0"], self.values["scene1"] = struct.unpack(">II", name.encode().ljust(8, b"\0"))
+
+    # The harness.
+    def call(self, cmd, **kw):
+        if cmd == "pad_set":
+            self.pads[kw["port"]] = kw
+        elif cmd == "write_mem":
+            self.written.append((kw["addr"], kw["hex"]))
+
+    def read_mem(self, addr, length):
+        return {M.ROSTER: ROSTER + b"\xff" * 8, M.CODE_MENU: CODE_MENU}[addr]
+
+    # The MemoryWatcher.
+    def poll(self, timeout=1.0):
+        try:
+            if next(self.play, "closed") == "paused":
+                return 0
+        except StopIteration:
+            pass
+        self.closed = self.play.gi_frame is None
+        if self.closed:
+            return 0
+        self.values["frame"] += 1
+        if S.scene_name(self.values) == S.SCENE_CSS:
+            for port in (0, 1):
+                self.css(port)
+        return 1
+
+    def state(self):
+        return S.decode(self.values)
+
+    def css(self, port):
+        v, pad, hand = self.values, self.pads.get(port, {}), self.hand[port]
+        now = set(pad.get("buttons", ()))
+        pressed, self.held[port] = now - self.held[port], now
+        for k in (0, 1):
+            hand[k] += (pad.get("main", (128, 128))[k] - 128) / 127
+        holding = v[f"css{port}.token"] >> 24
+        icon = next((c for c in ROSTER if abs(hand[0] - M.css_icon(ROSTER, c)[0]) < 3
+                     and abs(hand[1] - M.css_icon(ROSTER, c)[1]) < 1.6), M.NO_CHAR)
+        if v[f"css{port}.kind"] != M.CSS_HUMAN:
+            if "A" in pressed:
+                v[f"css{port}.kind"], holding = M.CSS_HUMAN, 1
+        elif holding and "A" in pressed and icon != M.NO_CHAR:
+            holding = 0
+        elif not holding and "B" in pressed:
+            holding = 1
+        if holding:
+            v[f"css{port}.under"] = icon
+        v[f"css{port}.token"] = holding << 24
+        v[f"css{port}.target"] = 7 if holding else 2
+        v[f"css{port}.x"], v[f"css{port}.y"] = (struct.unpack(">I", struct.pack(">f", c))[0] for c in hand)
+
+    # The game's own part, a frame a yield.
+    def match(self, *kinds, frames=300):
+        v = self.values
+        self.scene("scMelee")
+        v["started"] = v["game_set"] = 0
+        for n in range(-20, frames):  # loading first: the last match's entries are still there
+            for i, born in enumerate((2, 92)):
+                if n == born:
+                    v[f"p{i}.port"], v[f"p{i}.id"], v[f"p{i}.0.ft_kind"] = i, 0x10001 * i, kinds[i]
+                    v[f"p{i}.0.total_jumps"], v[f"p{i}.stocks"] = 2, 4
+            v["started"] = int(n >= 214)
+            yield
+        v["game_set"] = 1 << 24
+        for _ in range(5):
+            yield
+        for i in (0, 1):  # freed, the player number left behind
+            v[f"p{i}.id"], v[f"p{i}.0.ft_kind"] = 0xFFFFFFFF, 0
+        self.scene("scSelctC")
+
+    def until(self, ok, frames=900):
+        for _ in range(frames):
+            if ok():
+                return
+            yield
+        raise AssertionError("the AI never got there")
+
+
+@unittest.skipIf(melee is None, "needs libmelee (slippi-ai's environment)")
+class ServeTest(unittest.TestCase):
+    def serve(self, play):
+        self.brain, self.logs, self.game = FakeBrain(), [], Game(play)
+        link = types.SimpleNamespace(h=self.game, watch=self.game, proc=types.SimpleNamespace(
+            poll=lambda: 0 if self.game.closed else None))
+        A.Session(self.brain, link, 1, M.FALCO, log=self.logs.append).serve()
+
+    def seated(self, css_id):
+        v = self.game.values
+        return v["css1.kind"] == M.CSS_HUMAN and v["css1.token"] == 0 and v["css1.under"] == css_id
+
+    def test_match_after_match_without_a_restart(self):
+        steps = [0]
+
+        def play(game):
+            for _ in range(3):
+                yield from game.until(lambda: self.seated(M.FALCO))
+                yield from game.match(0x06, 0x13)
+                steps.append(len(self.brain.frames))
+                yield "paused"  # no frames for a while: the player paused the game
+
+        self.serve(play)
+        self.assertEqual([b - a for a, b in zip(steps, steps[1:])], [208] * 3,
+                         "each match from both fighters' creation, in the countdown, to game set")
+        self.assertEqual(sum("match over" in line for line in self.logs), 3)
+        self.assertEqual(self.game.written, [(M.CODE_MENU + 8, "00000000")], "P+'s replay autosave off, once")
 
 
 if __name__ == "__main__":

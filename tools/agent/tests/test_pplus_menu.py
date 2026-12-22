@@ -115,6 +115,18 @@ class GeometryTest(unittest.TestCase):
         with self.assertRaises(M.MenuError):
             M.stage_position(pages, kinds, 0x05)
 
+    def test_code_menu_value(self):
+        def line(kind, text, value):  # as P+ lays them out: size, type, text offset, value, default, options
+            text = text.ljust(20, b"\0")
+            return struct.pack(">HBxxHxI4xI4xI4x", 0x20 + len(text), kind, 0x20, value, value, 0x804E0100) + text
+
+        menu = (bytes(0x40) + line(3, b"Autosave Replays", 0) + line(0, b"Debug Mode:  %s", 0)
+                + line(0, b"Autosave Replays: %s", 1) + bytes(0x40))
+        at = M.code_menu_value(menu, b"Autosave Replays")
+        self.assertEqual(at, 0x40 + 2 * 0x34 + 8, "the selection, not the title with the same text")
+        self.assertEqual(menu[at:at + 4], bytes([0, 0, 0, 1]))
+        self.assertIsNone(M.code_menu_value(menu, b"Autoskip"))
+
     def test_stick_toward(self):
         self.assertEqual(M.stick_toward(0.2, 3.0, 0.4), 128)
         self.assertEqual(M.stick_toward(0.5, 3.0, 0.4), 158)    # at least 30 off neutral

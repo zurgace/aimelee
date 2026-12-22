@@ -6,8 +6,8 @@
 
 Runs in slippi-ai's own Python (play.py --game pplus sets it up and starts this). Boots P+ offline
 (pplus_link), seats the AI on port 2 with its character (pplus_menu), and you play port 1 with
-your controller: pick your character and the stage, and play. After a match, Start on the results
-screen takes you back to the character select; the AI keeps its character.
+your controller: pick your character and the stage, and play. After a match, Start through the results
+screen takes you back to the character select, for as many matches as you like.
 
 Each frame, P+'s state (pplus_state, from Dolphin's MemoryWatcher) goes through
 pplus_tables.melee_player into the melee.GameState slippi-ai's agent reads, slippi_agent.SlippiBrain
@@ -16,9 +16,9 @@ melee_trigger). What P+ cannot tell it is left neutral: no items or projectiles,
 Fountain platforms, no Nana, and the controllers it was trained without.
 
 --smoke plays it alone: the harness drives both ports through the menus, P1 stands still, the AI
-plays until game set (or --seconds), then the results, the character select and a second match;
-it prints a PASS/FAIL report with the step latency and frames missed. Linux and macOS only
-(MemoryWatcher).
+plays until game set (or --seconds), then the results, the character select and a second match,
+read from its loading on as in real play; it prints a PASS/FAIL report with the step latency and
+frames missed. Linux and macOS only (MemoryWatcher).
 """
 
 import argparse
@@ -59,7 +59,7 @@ CLIFF = (0x73, 0x7B)  # Brawl's Cliff_Catch_Move .. Cliff_Jump3
 UNMEASURED_STAGE = (T.BATTLEFIELD, False, (1.0, 0.0, 1.0, 0.0))
 # A pad_set after frame F's state shows in frame F+2 in P+, F+1 in Melee (PPLUS.md "1. Live link").
 CONSOLE_DELAY = 1
-MAX_RESTARTS = 5  # crashes the AI comes back from, as play.py's supervise allows Melee's agent
+MAX_RESTARTS = 5  # crashes the AI comes back from in one match
 
 
 def say(msg):
@@ -132,7 +132,7 @@ class Session:
         self.h, self.w = link.h, link.watch
         self.menu = pplus_menu.Menu(link.h, link.watch)
         self.roster = None
-        self.restarts, self.broken = 0, False
+        self.restarts = 0  # crashes in this match
 
     def pad(self, **kw):
         self.h.call("pad_set", **pplus_link.pad_args(self.port, **kw))
@@ -149,8 +149,10 @@ class Session:
 
     def seat(self):
         """Join the character select on the AI's port and place its token (it stays placed after a match)."""
-        if self.seated():
-            return True
+        for _ in range(30):  # just back on it, the panels take a moment to read right
+            if self.seated():
+                return True
+            self.menu.frame()
         if self.roster is None:
             self.roster = [b for b in self.h.read_mem(pplus_menu.ROSTER, 48) if b != 0xFF]
         try:
@@ -177,6 +179,22 @@ class Session:
             self.menu.frame()
             n += 1
 
+    def autosave_off(self):
+        """P+'s "Autosave Replays" off (on in the netplay Code Menu we boot): it holds the end of every match
+        about 7 s writing to the card, and on a full card forever. Our card is a throwaway copy, so those
+        replays were lost anyway. Set once: the player's own Code Menu changes hold."""
+        try:
+            at = pplus_menu.code_menu_value(self.h.read_mem(pplus_menu.CODE_MENU, pplus_menu.CODE_MENU_SIZE),
+                                            b"Autosave Replays")
+            if at is not None:
+                self.h.call("write_mem", addr=pplus_menu.CODE_MENU + at, hex="00000000")
+                return True
+            why = "not in the Code Menu"
+        except pplus_link.HarnessError as e:
+            why = e
+        self.log(f"P+'s replay autosave stays as it is ({why}): the end of a match may take longer")
+        return False
+
     # ---- a match
 
     def choose(self, st):
@@ -184,7 +202,7 @@ class Session:
         import melee
         import slippi_agent
 
-        if self.broken:
+        if self.restarts > MAX_RESTARTS:
             return None
         me = fighter(st, self.port)
         them = [f for f in st.fighters if f.port != self.port]
@@ -212,7 +230,7 @@ class Session:
     def play_match(self, until=None):
         """One brain step a game frame, from the match's first frame with both fighters to game set
         (or until(state)). Returns (Stats, last state)."""
-        stats, setup, start, last = Stats(), None, None, None
+        stats, setup, chosen, start, last = Stats(), None, None, None, None
         st = None
         while True:
             if not self.w.poll(2.0):
@@ -226,10 +244,9 @@ class Session:
             me = fighter(st, self.port)
             if me is None or len(st.fighters) < 2:
                 continue
-            if start is None:
-                start = st.frame
-                setup = self.choose(st) or False
-                stats.first = st
+            kinds = [(f.port, f.ft_kind) for f in st.fighters]
+            if not setup and kinds != chosen:  # a refusal holds only until the fighters change: they may be loading
+                chosen, start, setup, stats.first = kinds, st.frame, self.choose(st), st
             if not setup or st.frame == last:
                 continue  # stands still; or paused: hold the pad
             if last is not None:
@@ -257,24 +274,22 @@ class Session:
 
     def match(self):
         """play_match; when the AI crashes, Dolphin and the match go on: it comes back with a fresh
-        agent from slippi-ai's first frame, or after MAX_RESTARTS stands still for the session.
+        agent from slippi-ai's first frame, or after MAX_RESTARTS stands still until the next match.
         shortcut: a crash in slippi-ai's inference thread hangs its step rather than raising, and a
         hard crash (the process dies) still closes Dolphin; a watchdog would catch both."""
         try:
             self.match_over(*self.play_match())
+            self.restarts = 0
         except (pplus_menu.MenuError, pplus_link.HarnessError):
             raise
         except Exception:
             self.log(f"the AI crashed:\n{traceback.format_exc()}")
             if self.alive():
                 self.pad()
-            if self.restarts >= MAX_RESTARTS:
-                self.log("the AI keeps crashing: it stands still from now on")
-                self.broken = True
-                return
             self.restarts += 1
             took = self.brain.rebuild(self.port + 1)
-            self.log(f"the AI restarted ({took:.1f} s); it plays on in this match")
+            self.log("the AI keeps crashing: it stands still until the next match" if self.restarts > MAX_RESTARTS
+                     else f"the AI restarted ({took:.1f} s); it plays on in this match")
 
     def match_over(self, stats, st):
         last = stats.last
@@ -288,13 +303,14 @@ class Session:
     def serve(self):
         """Until the game window closes: seat the AI, play each match, leave the results."""
         self.menu.to_css()
+        self.autosave_off()
         self.h.call("pad_clear", port=0)  # P1 back to your controller (to_css drove it)
         self.log("AI ready: pick your character on P1 and a stage, then play")
         while self.alive():
             try:
                 scene = self.menu.scene()
                 if scene == pplus_state.SCENE_CSS:
-                    if not self.seated() and not self.seat():
+                    if not self.seat():
                         self.menu.frame(120)
                     self.menu.frame()
                 elif scene == pplus_state.SCENE_MATCH:
@@ -304,9 +320,7 @@ class Session:
                 else:
                     self.menu.frame()
             except pplus_menu.MenuError:
-                if not self.alive():
-                    break
-                raise
+                pass  # no frames for a while: paused, or the window closed (which ends the loop)
 
 
 # ---------------------------------------------------------------- the smoke check
@@ -316,6 +330,8 @@ def smoke(session, args, report):
     menu, h = session.menu, session.h
     opponent = AI_CHARACTERS[args.opponent][0]
     stage = STAGES[args.stage]
+    menu.to_css()
+    report.check("P+'s replay autosave off", session.autosave_off())
     t0 = time.monotonic()
     menu.start_match({0: opponent, session.port: session.css_id}, stage)
     report.check("menus to a match", True, f"character select to GO in {time.monotonic() - t0:.1f} s")
@@ -365,12 +381,14 @@ def smoke(session, args, report):
     menu.start(0)
     menu.pick_stage(stage, pages, kinds, 0)
     menu.pad(0)
+    menu.wait(lambda: menu.scene() == pplus_state.SCENE_MATCH and not session.w.state().game_set, 1200,
+              "the second match")
     start = [None]
 
-    def five_seconds(s):
+    def ten_seconds(s):  # the loading and the countdown count
         start[0] = start[0] or s.frame
-        return s.frame - start[0] > 300
-    again, last = session.play_match(until=five_seconds)
+        return s.frame - start[0] > 600
+    again, last = session.play_match(until=ten_seconds)
     session.match_over(again, last)
     report.check("a second match: the AI steps again", len(again.steps) > 200, again.line())
 
