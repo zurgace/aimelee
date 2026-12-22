@@ -241,6 +241,9 @@ class GameTest(unittest.TestCase):
         with mock.patch.object(D, "MIN_FRAMES", 10):
             self.assertEqual(D.parse(replay(stage=0x7F))["not_training_reason"], "stage not measured")
         self.assertFalse(D.parse(b"not a replay")["valid"])
+        damaged = bytearray(replay())
+        damaged[32 + 4] ^= 1                                      # INFO's "deflated" flag, which no CRC covers
+        self.assertFalse(D.parse(bytes(damaged))["valid"])
 
     @unittest.skipUnless(importlib.util.find_spec("slippi_ai"), "needs slippi-ai's environment")
     def test_parquet_as_slippi_ai_reads_it(self):

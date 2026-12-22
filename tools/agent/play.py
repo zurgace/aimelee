@@ -2,7 +2,7 @@
 """One command: start melee-pc with the agent bridge on and Phillip on a port.
 
     python3 tools/agent/play.py              # Linux, from the repository
-    py ai-melee\\play.py                      # Windows, from the AI-Melee folder
+    python\\python.exe ai-melee\\play.py     # Windows, from the AI-Melee folder
                                              # (or double-click Play AI-Melee.bat)
 
 Phillip plays P2 as whichever character P2 has. The newer Phillip
@@ -10,10 +10,10 @@ Phillip plays P2 as whichever character P2 has. The newer Phillip
 covers; for the rest the 2017 agents do: Captain Falcon, Fox, Falco, Marth,
 Peach or Sheik get their own, Ganondorf and Roy borrow Falcon's and Marth's,
 anything else stands still (set it to CPU instead).
-Take P1 (the keyboard, or a gamepad on port 1), set P2 to HMN and pick its
-character (P2 reads as plugged in; with P1's cursor: toggle P2's door to
-CPU, pick the character, toggle on to HMN), choose a stage (most agents
-trained on Final Destination), and play. The agent takes P2 once the match
+Take P1 (the keyboard, or a gamepad on port 1). With P1's cursor click P2's
+door once: it opens as HMN with a random character an AI plays; to choose it
+yourself, pick up P2's token and drop it on another. Choose a stage (most 2017
+agents trained on Final Destination), and play. The agent takes P2 once the match
 starts and lets go when it ends. On the results screen P2 counts as ready,
 so one Start takes you back to the character select. The game never waits on
 the agent for more than the timeout, and carries on if it dies (play.py
@@ -51,7 +51,7 @@ Options:
   --epsilon E        random-action rate (default 0, as Phillip's README plays)
   --sync MODE        lockstep (default) or async
   --timeout-ms MS    lockstep wait per tick (default 4)
-  --frame-lag K      hold each pad K extra ticks (emulate a slower pipe)
+  --frame-lag K      2017 agents: hold each pad K extra ticks (emulate a slower pipe)
   --box-controller on|off
                      on: read every controller's sticks as Dolphin does, for a
                      box controller (HayBox, B0XX, Frame1) whose firmware sends
@@ -608,7 +608,6 @@ def main():
     lib = melee.parent / "lib"  # the Linux download's own libusb, as its run.sh would
     if lib.is_dir():
         env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [str(lib), env.get("LD_LIBRARY_PATH")]))
-    game = subprocess.Popen([str(melee), str(disc)], cwd=str(melee.parent), env=env)
     agent_cmd = [python, str(agent_script), *agent_source, "--socket", sock, "--epsilon", str(args.epsilon)]
     if agent_script.name == "agent.py":
         agent_cmd += ["--frame-lag", str(args.frame_lag)]
@@ -620,6 +619,7 @@ def main():
         agent_cmd += ["--record", str(args.record)]
     if args.gomi:
         agent_cmd += ["--exit-with-game"]  # she ends her session (her Discord post) when the game closes
+    game = subprocess.Popen([str(melee), str(disc)], cwd=str(melee.parent), env=env)
     sys.exit(supervise(game, lambda: subprocess.Popen(agent_cmd), gomi=args.gomi))
 
 
@@ -680,7 +680,6 @@ def supervise(game, start_agent, gomi=False, log=None, wrap_up=None, restart_del
         for sig, handler in old.items():
             signal.signal(sig, handler)
     return game.returncode or 0
-
 
 
 if __name__ == "__main__":

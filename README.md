@@ -166,9 +166,7 @@ One program at a time can use the adapter: **Play** and **Training Mode** close 
 ## Troubleshooting
 
 - **P2 doesn't move.** Wait for **AI ready** (`slippi: model ready` on Windows) before starting a match. If P2's character is one the AI doesn't play, the log says so.
-- **Wrong disc remembered.**
-  - Linux: press **Change...** in the launcher.
-  - Windows: delete `ai-melee\settings.json`, or run the `.bat` with `--iso <path>`.
+- **Wrong disc remembered:** press **Change...** next to the disc in the launcher.
 - **"Windows protected your PC"** when starting: the build isn't code-signed. Click **More info**, then **Run anyway**.
 - **"could not download Phillip" / "cannot find Phillip's agent":** check your internet connection and press **Play** again; AI-Melee downloads Phillip on its first run.
 - **Can't dash on a box controller** (HayBox, B0XX, Frame1): these send the stick values Dolphin reads, and the game has to read them the same way.
@@ -184,7 +182,7 @@ One program at a time can use the adapter: **Play** and **Training Mode** close 
 
 ## For the maintainer: publishing the Windows download
 
-1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.11`). Pushing an `ai-melee-v...` tag does the same.
+1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.12`). Pushing an `ai-melee-v...` tag does the same.
 2. About 12 minutes later the release appears with `AI-Melee-Windows-x86_64.zip`, `AI-Melee-Linux-x86_64.tar.gz` (what `install.sh` downloads from the newest release) and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces them. Mark other releases (like `models`) as not latest, or `install.sh` and the Windows download link look for the files there. If you share the zip on Google Drive too, upload the new one.
 
 Fallback on your own PC (builds the same zip in an Ubuntu container; needs podman): `tools/agent/build_windows_zip.sh` writes `dist/AI-Melee-Windows-x86_64.zip`, which you attach to a new release by hand. melee-pc's own Build workflow only runs when started by hand.

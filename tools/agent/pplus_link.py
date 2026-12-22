@@ -151,6 +151,9 @@ def isolate_pads(ini_path, ports=(1, 2, 3)):
 
 
 def pid_alive(pid):
+    if WINDOWS:  # os.kill(pid, 0) is no check there: 0 is CTRL_C_EVENT, sent to the whole console
+        tasks = subprocess.run(["tasklist", "/NH", "/FI", f"PID eq {pid}"], capture_output=True).stdout
+        return str(pid).encode() in tasks.split()
     try:
         os.kill(pid, 0)
     except (OSError, ValueError):

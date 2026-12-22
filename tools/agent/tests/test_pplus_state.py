@@ -115,6 +115,7 @@ class DecodeTest(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(pplus_dump.state_json(st)))["fighters"][0]["port"], 0)
 
 
+@unittest.skipIf(sys.platform == "win32", "MemoryWatcher and its AF_UNIX datagrams are Linux and macOS only")
 class WatcherTest(unittest.TestCase):
     def test_datagrams_update_values_and_count_frames(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as d:

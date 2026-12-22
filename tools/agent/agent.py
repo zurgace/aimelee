@@ -205,7 +205,6 @@ class Runner:
         self.pad = bridge.Pad.neutral()
         self.lag = collections.deque([bridge.Pad.neutral()] * self.args.frame_lag)
         self.opp_port = None
-        self.warned = False
         self.stats.late_start = st.late_inputs
         self.log(f"match start on {names.STAGE_KIND.get(st.stage, st.stage)}, agent on P{port + 1}")
 
@@ -393,7 +392,7 @@ def main():
     ap.add_argument("--connect-timeout", type=float, default=120.0)
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--gomi", action="store_true",
-                    help="roster mode: Gomihyu (gomi_brain.py, through Ollama) plays Mario")
+                    help="roster mode: Gomihyu (gomi_brain.py, through Ollama) plays Mario, Fox and Falco")
     args = ap.parse_args()
     if args.weights is None and args.roster is None and not args.gomi:
         ap.error("one of --weights, --roster or --gomi is required")

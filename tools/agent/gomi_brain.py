@@ -5,7 +5,8 @@ Gomihyu (https://github.com/zurgace/gomihyu) is a small language model
 to press buttons 60 times a second, so a planner thread asks her every half
 second or so which game plan her character should follow, given the
 situation; the game thread only reads her latest answer and never waits for
-her. mario_moves.py and fox_moves.py turn a plan into inputs, frame by frame.
+her. mario_moves.py, fox_moves.py and falco_moves.py turn a plan into inputs,
+frame by frame.
 
 After every match she gets a summary -- the result, what each plan dealt and
 took, how the stocks were lost -- plus her old lessons, and writes her new
@@ -29,7 +30,7 @@ library then punishes, and their techniques, which she copies once she has
 seen them twice -- mid-match, announcing it in Discord.
 
 Her files (per machine, not in git), in tools/agent/gomi/ or $GOMI_DIR, one
-folder per character she plays (mario/, fox/):
+folder per character she plays (mario/, fox/, falco/):
   lessons.md        what she has learned, rewritten after each match
   scoreboard.json   per-plan totals, by opponent character
   matches.jsonl     one summary per match, with its review (gomi_review.py)
@@ -391,7 +392,7 @@ class GomiBrain:
     def watch(self, st, port, opp_port):
         """A frame of a match the network plays for her: she reads the human and keeps the review."""
         me, opp = st.fighters[port], st.fighters[opp_port]
-        if self.last_frame is not None and st.scene_frame <= self.last_frame:
+        if st.scene_frame == self.last_frame:
             return
         self.last_frame = st.scene_frame
         s = self.moves.situation(me, opp, st.stage)
@@ -446,8 +447,7 @@ class GomiBrain:
     def pad_for(self, st, port, opp_port):
         me, opp = st.fighters[port], st.fighters[opp_port]
         s = self.moves.situation(me, opp, st.stage)
-        new_frame = self.last_frame is None or st.scene_frame > self.last_frame
-        if not new_frame:
+        if st.scene_frame == self.last_frame:     # (Sudden Death counts from 0 again)
             return self.pad
         self.last_frame = st.scene_frame
         if self.reader is not None:
@@ -703,10 +703,9 @@ class GomiBrain:
             self.log(f"plan: {plan}")
 
     def plan_loop(self, stop):
-        if self.llm_down is None or self.llm_down:
-            self.llm_down = self.llm.check()
-            if self.llm_down:
-                self.log(f"{self.llm_down}; {self.moves.NAME} plays on Gomi's rules this match")
+        self.llm_down = self.llm.check()
+        if self.llm_down:
+            self.log(f"{self.llm_down}; {self.moves.NAME} plays on Gomi's rules this match")
         failures = 0
         while not stop.is_set():
             t0 = time.monotonic()

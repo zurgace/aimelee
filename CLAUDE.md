@@ -61,7 +61,8 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   scripts and real play are the owner's (CachyOS + Windows testers). GitHub archive tarballs return
   403 here: if CMake's FetchContent fails, git-clone the pinned dependency and pass
   `-DFETCHCONTENT_SOURCE_DIR_<NAME>=<clone>` (done before for SDL, fmt, imgui, rmlui, tracy,
-  xxhash, googletest).
+  xxhash, googletest, abseil-cpp). SDL needs the X11 and audio dev packages build.yml installs, and
+  the C tests need `MELEE_TEST_BUILD=<build dir>` when the build isn't in `./build`.
 
 ## CI and releases
 
@@ -119,5 +120,4 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
     libraries' timings still want tuning from real play.
   - **Older:**
     - the delay18 agents (Google Drive) are unverified;
-    - report the prewarm boot crash and the Dawn cache freeze to melee-pc;
-    - one flaky test run was never reproduced.
+    - report the prewarm boot crash and the Dawn cache freeze to melee-pc.

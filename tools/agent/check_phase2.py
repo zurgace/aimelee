@@ -44,10 +44,6 @@ HIT_END = 900      # frame the agent disconnects
 REJOIN_TICKS = 180  # states the second client reads
 
 
-def moves_between(states, clock_frames, port, a, b):
-    return [st for st, fr in zip(states, clock_frames) if fr is not None and a <= fr < b]
-
-
 def run(args):
     report = harness.Report("Phase 2: input injection")
     script = inject_script.demo_script()
@@ -125,7 +121,7 @@ def run(args):
     # with no fresh pad sample reruns the last one; nothing to inject into.)
     driven = [st for st in states if st.tick in sent and st.flags & bridge.ST_PAD_FRESH]
     mism = [st.tick for st in driven
-            and (st.fighters[P2].input.button, st.fighters[P2].input.stick_x, st.fighters[P2].input.stick_y,
+            if (st.fighters[P2].input.button, st.fighters[P2].input.stick_x, st.fighters[P2].input.stick_y,
                  st.fighters[P2].input.trigger_l, st.fighters[P2].input.err)
             != (sent[st.tick].button, sent[st.tick].stick_x, sent[st.tick].stick_y, sent[st.tick].trigger_l, 0)]
     report.check("P2 consumed exactly the injected pad every tick", not mism and sent,

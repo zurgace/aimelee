@@ -24,7 +24,9 @@ import argparse
 import hashlib
 import json
 import math
+import struct
 import sys
+import zlib
 from collections import Counter
 from pathlib import Path
 
@@ -330,7 +332,7 @@ def parse(data, parsed_dir=None):
     row = dict(name=md5, raw=RAW, slp_md5=md5, slp_size=len(data))
     try:
         rep = brep_read.parse(data)
-    except (brep_read.BrepError, ValueError, KeyError, IndexError) as e:
+    except (brep_read.BrepError, ValueError, KeyError, IndexError, struct.error, zlib.error) as e:
         return dict(row, valid=False, reason=f"{type(e).__name__}: {e}")
     try:
         stage, players = game(rep)
