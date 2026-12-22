@@ -71,7 +71,8 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   medium-v2 probe, the live loops, a few training steps, then all the agent tests.
 - `ai-melee-windows.yml` ("AI-Melee release"): dispatch with `release_tag` (e.g.
   `ai-melee-v0.12`) to build and publish the Windows zip and the Linux tarball that `install.sh`
-  (the `curl | sh` line) downloads from the newest release. Both carry their own Python
+  (the `curl | sh` line) downloads from the newest release, once the Windows check above passes too
+  (it runs as part of the release). Both carry their own Python
   (`bundle_python.sh`). The release text is `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.11 are
   published. Keep other releases (`models`) from being marked Latest.
 
