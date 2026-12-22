@@ -495,8 +495,8 @@ def quit_grace_s(gomi):
 def no_tk_message():
     if WINDOWS:
         msg = ("AI-Melee's launcher needs Tk, which this Python doesn't have.\n"
-               "Run the python.org installer again, choose Modify, tick 'tcl/tk and IDLE', "
-               "and open AI-Melee again. (Play AI-Melee.bat works without it.)")
+               "AI-Melee's own Python has it: extract the whole zip again and open AI-Melee.exe. "
+               "(Play AI-Melee.bat works without it.)")
         try:
             import ctypes
             ctypes.windll.user32.MessageBoxW(0, msg, "AI-Melee", 0x10)

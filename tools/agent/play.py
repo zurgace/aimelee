@@ -119,7 +119,13 @@ import roster  # noqa: E402
 
 PHILLIP_ZIP = "https://github.com/vladfi1/phillip/archive/114aea4c446b31359c5637b271db52b200440caa.zip"
 UV_EXPORT = ["--python", "3.11", "--with", "tensorflow-cpu==2.13.*", "--with", "attrs"]
-PIP = "py -m pip install" if WINDOWS else "python3 -m pip install"
+
+
+def get_it(package, arch):
+    """How to get a missing Python package. The Windows download's own Python has them all."""
+    if WINDOWS:
+        return "AI-Melee's own Python has it: extract the whole zip again"
+    return f"python3 -m pip install {package}  (Arch/CachyOS: sudo pacman -S {arch})"
 
 
 def fail(msg):
@@ -254,8 +260,7 @@ def export(agents, phillip, delay=None, out=None):
         cmd += ["--delay", str(delay)]
     uv = uv_command()
     if uv is None:
-        fail(f"the agents' weights are not exported yet, and that needs uv: {PIP} uv"
-             + ("" if WINDOWS else "  (Arch/CachyOS: sudo pacman -S uv)"))
+        fail(f"the agents' weights are not exported yet, and that needs uv: {get_it('uv', 'uv')}")
     print(f"play: exporting {', '.join(agents)} from Phillip's checkpoints with TensorFlow 2.13.\n"
           "      First run only: uv downloads Python 3.11 and TensorFlow (~250 MB), "
           "which takes a few minutes ...", flush=True)
@@ -315,7 +320,7 @@ def ensure_slippi_env():
         return slippi_python()
     uv = uv_command()
     if uv is None:
-        print(f"play: slippi-ai needs uv to set up its environment: {PIP} uv", flush=True)
+        print(f"play: slippi-ai needs uv to set up its environment: {get_it('uv', 'uv')}", flush=True)
         return None
     print("play: setting up the newer Phillip (slippi-ai): Python 3.12, TensorFlow and slippi-ai\n"
           "      into tools/agent/slippi-env (about 2.5 GB). First run only; this takes a while ...",
@@ -534,8 +539,7 @@ def main():
     try:
         import numpy  # noqa: F401
     except ImportError:
-        fail(f"the agent needs numpy: {PIP} numpy"
-             + ("" if WINDOWS else "  (Arch/CachyOS: sudo pacman -S python-numpy)"))
+        fail(f"the agent needs numpy: {get_it('numpy', 'python-numpy')}")
     if args.delay is not None and args.agent is None:
         fail("--delay applies to one agent: give --agent with it")
     settings = load_settings()
