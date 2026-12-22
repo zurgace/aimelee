@@ -1,13 +1,16 @@
 # P+: still to do
 
 Open P+ items. The details are in [PPLUS.md](PPLUS.md): sections 3 (slippi-ai plays P+), 4
-(fine-tune and Gomi's Falco), 6 (jumps, shield and the ledge), 7 (more fighters), 8 (stages) and 9
-(menus).
+(fine-tune and Gomi's Falco), 6 (jumps, shield and the ledge), 7 (more fighters), 8 (stages), 9
+(menus) and 10 (match after match, and the AI's token).
 
 ## For the owner
 
 - [ ] **Play a P+ match against slippi-ai from the launcher** (Linux): choose Project+, then Play.
       Note how it plays against someone who fights back. 8 more fighters to try (section 7).
+- [ ] **Several P+ matches in one go, and moving the AI's token** (section 10): tested on a simulated
+      P+ only. First `slippi-env/bin/python pplus_agent.py --model weights/slippi/medium-v2 --smoke`
+      (it does both), then real play. If a match still can't go on, `ai-melee.log` says where it stopped.
 - [ ] **The full training runs** (slippi-env, `tools/agent`, hours each, at nice 19):
       `pplus_train.py` (the P+ base, `gomi/pplus/model`), then `pplus_train.py --falco` (Gomi's
       Falco for P+, `gomi/falco-pplus/model`).

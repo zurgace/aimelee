@@ -4,6 +4,8 @@ Start, steer the stage cursor to a stage and press A. Brawl Online 0.2.44's card
 Online menu, and to_css steers the main menu to the character select. Geometry measured live on
 P+ v3.2.1 (PPLUS.md, "1. Live link" and "9. Menus")."""
 
+import struct
+
 import pplus_link
 import pplus_state
 
@@ -14,6 +16,7 @@ STAGE_SLOT_KINDS = 0x8042C5EC  # slot -> {u8 stage kind, u8 cosmetic}
 NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
+HAND_EMPTY_OVER_GRID = 2       # over the grid, its token placed (3 over that token, 5 READY TO FIGHT)
 SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 # The SSS's page button (sss.item 53, under the grid on the right): each A shows the next page,
 # 0 -> 1 -> 2 -> 0. The SSS opens on page 0 every visit; no watched value says which page shows.
@@ -35,6 +38,7 @@ STICK = {"up": (128, 226), "left": (30, 128)}
 SAMUS, YOSHI, FOX, PIKACHU, LUIGI, CAPTAIN_FALCON = 0x03, 0x05, 0x07, 0x08, 0x09, 0x0A
 PEACH, SHEIK, MARTH, FALCO, JIGGLYPUFF = 0x0D, 0x0F, 0x11, 0x13, 0x23
 BATTLEFIELD, FINAL_DESTINATION = 0x01, 0x02
+CODE_MENU, CODE_MENU_SIZE = 0x804E0000, 0x2520  # P+'s Code Menu in memory, its options' values in its lines
 
 
 class MenuError(RuntimeError):
@@ -51,6 +55,12 @@ def css_icon(roster, css_id):
             return (i - (n - 1) / 2) * 6.3, 13 - 3.25 * row
         i -= n
         row += 1
+
+
+def css_under(roster, x, y):
+    """The character whose icon is at (x, y), or None."""
+    at = ((c, css_icon(roster, c)) for c in roster)
+    return next((c for c, (ix, iy) in at if abs(x - ix) < 3.15 and abs(y - iy) < 1.625), None)
 
 
 def sss_icon(position, count=21):
@@ -70,6 +80,16 @@ def stage_position(pages, kinds, stage_kind):
             if kinds[2 * slot] == stage_kind:
                 return page, pos
     raise MenuError(f"stage kind {stage_kind:#x} is not on the stage select's pages")
+
+
+def code_menu_value(menu, name):
+    """Where a selection of P+'s Code Menu (`menu`: its bytes) keeps its value, by the start of its text,
+    or None. A line: size u16 +0, type u8 +2 (0 a selection), text offset u16 +5, value u32 +8."""
+    for p in range(0, len(menu) - 0x20, 4):
+        size, kind, text = struct.unpack_from(">HBxxH", menu, p)
+        if kind == 0 and 0x1C <= text < size and menu.startswith(name, p + text):
+            return p + 8
+    return None
 
 
 def stick_toward(d, full_at, deadband):
@@ -171,6 +191,8 @@ class Menu:
         over = lambda: (self.css(port, "under") == css_id and self.css(port, "target") == HAND_OVER_GRID  # noqa: E731
                         and abs(self.css(port, "x") - tx) < 1.5 and abs(self.css(port, "y") - ty) < 1.0)
         for _ in range(3):
+            if self.css(port, "token") >> 16 == 0 and self.css(port, "under") != NO_CHAR:
+                self.tap(port, "B", frames=1)  # placed on another character: pick it back up
             if not self.steer(port, hand, (tx, ty), 3.0, 0.4, over):
                 raise MenuError(f"port {port + 1}'s hand never reached character {css_id:#x}")
             self.frame(4)  # the hand drifts a frame or two after the stick is released
@@ -179,8 +201,6 @@ class Menu:
                 self.frame(20)
                 if self.css(port, "token") >> 16 == 0 and self.css(port, "under") == css_id:
                     return
-                if self.css(port, "token") >> 24 == 0:  # the wrong token placed: pick it back up
-                    self.tap(port, "B", frames=1)
         raise MenuError(f"port {port + 1} could not place its token on character {css_id:#x}")
 
     def start(self, port=0):
@@ -211,8 +231,6 @@ class Menu:
             raise MenuError(f"the stage cursor never reached stage {stage_kind:#x}")
         self.frame(4)
         self.tap(port, "A")
-        self.wait(lambda: self.scene() == pplus_state.SCENE_MATCH and self.v["started"] & 0xFF, 1200,
-                  "the match to start")
 
     def start_match(self, chars, stage_kind, start_port=0):
         """chars: {port: CSS id}. Returns once the match has started (GO)."""
@@ -226,6 +244,8 @@ class Menu:
         kinds = self.h.read_mem(STAGE_SLOT_KINDS, 0x100)
         self.start(start_port)
         self.pick_stage(stage_kind, pages, kinds, start_port)
+        self.wait(lambda: self.scene() == pplus_state.SCENE_MATCH and self.v["started"] & 0xFF, 1200,
+                  "the match to start")
         for port in chars:
             self.pad(port)
 
