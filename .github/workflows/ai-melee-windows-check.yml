@@ -13,12 +13,14 @@ on:
       - 'tools/agent/**'
       - '.github/workflows/ai-melee-windows-check.yml'
   workflow_dispatch:
+  workflow_call:  # a release waits for it (ai-melee-windows.yml)
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Called by the release, github.workflow is the release's: the same group would cancel that run.
+  group: windows-check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -6,7 +6,8 @@ name: AI-Melee release
 # ai-melee-v* tag, publishes AI-Melee-Windows-x86_64.zip and
 # AI-Melee-Linux-x86_64.tar.gz (what install.sh downloads) as a GitHub Release.
 # A manual run with release_tag set does the same, creating that tag
-# on the commit it built. Separate from Build because that workflow's release job needs every
+# on the commit it built. Nothing is published unless the Windows check
+# (ai-melee-windows-check.yml) passes too. Separate from Build because that workflow's release job needs every
 # platform, including signing secrets this fork does not have; the tag prefix
 # keeps it from matching Build's v* tags.
 # Free on a public repository. Run it from the Actions tab with release_tag
@@ -95,9 +96,13 @@ jobs:
           path: dist/AI-Melee-Linux-x86_64.tar.gz
           if-no-files-found: error
 
+  check:
+    name: On a real Windows machine
+    uses: ./.github/workflows/ai-melee-windows-check.yml
+
   release:
     name: Publish release
-    needs: [windows, linux]
+    needs: [windows, linux, check]
     if: startsWith(github.ref, 'refs/tags/ai-melee-v') || startsWith(inputs.release_tag, 'ai-melee-v')
     runs-on: ubuntu-24.04
     permissions:

@@ -248,7 +248,7 @@ class Launcher final : public Rml::EventListener {
                 "filter-mode", "custom-textures", "backend", "performance"};
         case 1:
             return {"volume", "music-volume", "sfx-volume", "mute", "reverb", "fps", "scale",
-                "check-updates", "check-now", "settings-discord"};
+                "settings-discord"};
         case 2:
             return {"unlock-all", "frozen-stadium", "free-camera", "ucf"};
         case 4:
@@ -703,10 +703,8 @@ public:
         document->AddEventListener(Rml::EventId::Change, this);
         document->Show();
         text("app-version", pc::get_app_version());
-        text("check-status", "Current version: " + pc::get_app_version());
-        if (prefs.check_updates) {
-            pc::updater::check_for_updates_async(true);
-        }
+        /* AI-Melee: no update check here or in the menus. It only knows melee-pc's
+         * releases, which have no AI; updater.cpp stays for upstream merges. */
         controls();
         element("choose")->Focus();
     }
@@ -1241,8 +1239,7 @@ public:
             return {"display", "sync", "resolution", "aspect", "hud-mode", "aa", "filter",
                 "filter-mode", "custom-textures", "backend"};
         case 1:
-            return {"volume", "music-volume", "sfx-volume", "mute", "reverb", "fps", "scale",
-                "port-check-update"};
+            return {"volume", "music-volume", "sfx-volume", "mute", "reverb", "fps", "scale"};
         case 2:
             return {"unlock-all", "frozen-stadium", "free-camera", "ucf"};
         case 4:

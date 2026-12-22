@@ -59,7 +59,7 @@ BRAINS = [
     ("slippi", "Newer Phillip only (slippi-ai)"),
     ("classic", "2017 agents only"),
 ]
-GAMES = [("melee", "Melee"), ("pplus", "Project+ (in Brawl Online's Dolphin; Linux)")]
+GAMES = [("melee", "Melee"), ("pplus", "Project+ (in Brawl Online's Dolphin)")]
 PPLUS_CHARACTERS = [("random", "Random"), ("falco", "Falco"), ("fox", "Fox"), ("marth", "Marth"),
                     ("falcon", "Captain Falcon"), ("luigi", "Luigi"), ("peach", "Peach"), ("samus", "Samus"),
                     ("sheik", "Sheik"), ("puff", "Jigglypuff"), ("pikachu", "Pikachu"), ("yoshi", "Yoshi")]
@@ -69,7 +69,7 @@ DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": Fals
 
 # ---------------------------------------------------------------- pure parts
 
-def load_options(settings, environ=os.environ):
+def load_options(settings, environ=os.environ, windows=WINDOWS):
     """The launcher's choices from settings.json, plus the disc: the one
     remembered there, else $MELEE_DISC (a desktop launch does not see a
     shell's variables, so it is remembered from then on)."""
@@ -78,6 +78,8 @@ def load_options(settings, environ=os.environ):
     for key, choices in (("brain", BRAINS), ("game", GAMES), ("pplus_character", PPLUS_CHARACTERS)):
         if opts[key] not in {value for value, _ in choices}:
             opts[key] = DEFAULTS[key]
+    if windows:  # no Project+ there: Windows builds of Dolphin lack MemoryWatcher (PPLUS.md)
+        opts["game"] = "melee"
     disc = settings.get("disc") or environ.get("MELEE_DISC")
     opts["disc"] = disc if disc and Path(disc).is_file() else None
     replays = settings.get("gomi_replays")
@@ -592,7 +594,8 @@ class Launcher:
         self.options = ttk.Frame(body)
         self.options.pack(fill="x")
         which = ttk.LabelFrame(self.options, text="Play", padding=8)
-        which.pack(fill="x")
+        if not WINDOWS:  # Melee is the only choice there (load_options)
+            which.pack(fill="x")
         self.game = tk.StringVar(value=self.opts["game"])
         for value, text in GAMES:
             ttk.Radiobutton(which, text=text, value=value, variable=self.game,

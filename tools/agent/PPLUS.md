@@ -491,7 +491,7 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
   - No Melee disc is needed: P+'s disc is Brawl Online's.
   - Linux only: on Windows it fails and says why.
 - **The launcher:**
-  - A "Play" box: Melee or Project+, and the AI's P+ fighter.
+  - A "Play" box: Melee or Project+, and the AI's P+ fighter (not shown on Windows).
   - Project+ greys out the AI choice and Gomihyu, needs no Melee disc, and shows P+'s status lines.
   - Melee's play.py arguments are unchanged (tests).
 

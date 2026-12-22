@@ -15,6 +15,7 @@ Play Super Smash Bros. Melee on your PC against **Phillip**, the Melee AI. The g
 - [Training Mode (TM-CE)](#training-mode-tm-ce)
 - [Controller check and PhobGCC calibration](#controller-check-and-phobgcc-calibration)
 - [Gomihyu takes over P2 (optional)](#gomihyu-takes-over-p2-optional)
+- [Project+ (Linux only)](#project-linux-only)
 - [Troubleshooting](#troubleshooting)
 - [For the maintainer: publishing the Windows download](#for-the-maintainer-publishing-the-windows-download)
 - [License](#license)
@@ -163,6 +164,16 @@ One program at a time can use the adapter: **Play** and **Training Mode** close 
 
 **Discord.** Her [bot](https://github.com/zurgace/gomihyu) posts once per session, in her own words: when you close the game, when you say **"gg"** in Discord, or 20 minutes after the last match. AI-Melee leaves her lines in `~/.local/share/gomihyu/melee-outbox`; say **"gomi post melee here"** (as the bot's owner) to pick the channel. The launcher warns if posts pile up.
 
+## Project+ (Linux only)
+
+The newer Phillip also plays Project+, the Brawl mod, offline, in the Dolphin that [Brawl Online](https://github.com/sarahkittyy/brawlonline.net) installs. AI-Melee includes none of it. The Windows launcher doesn't offer it: Dolphin on Windows lacks the feature the AI reads the game through.
+
+1. Install Brawl Online and open it once with your own NTSC-U Brawl disc image, so it sets up Project+.
+2. In AI-Melee's launcher, choose **Project+** and the AI's fighter: Captain Falcon, Falco, Fox, Jigglypuff, Luigi, Marth, Peach, Pikachu, Samus, Sheik, Yoshi or **Random**. Then press **Play**.
+3. When it says **AI ready**, pick your character on P1 and a stage. The AI takes P2, and P1 uses the controls you set in Brawl Online's Dolphin. After a match, Start on the results screen goes back to the character select.
+
+It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py` trains it on your own Project+ replays; with `--falco` after that, it trains the Falco that plays when Gomihyu is ticked.
+
 ## Troubleshooting
 
 - **P2 doesn't move.** Wait for **AI ready** (`slippi: model ready` on Windows) before starting a match. If P2's character is one the AI doesn't play, the log says so.
@@ -183,7 +194,7 @@ One program at a time can use the adapter: **Play** and **Training Mode** close 
 ## For the maintainer: publishing the Windows download
 
 1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.12`). Pushing an `ai-melee-v...` tag does the same.
-2. About 12 minutes later the release appears with `AI-Melee-Windows-x86_64.zip`, `AI-Melee-Linux-x86_64.tar.gz` (what `install.sh` downloads from the newest release) and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces them. Mark other releases (like `models`) as not latest, or `install.sh` and the Windows download link look for the files there. If you share the zip on Google Drive too, upload the new one.
+2. About 12 minutes later, if the Windows check passed too, the release appears with `AI-Melee-Windows-x86_64.zip`, `AI-Melee-Linux-x86_64.tar.gz` (what `install.sh` downloads from the newest release) and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces them. Mark other releases (like `models`) as not latest, or `install.sh` and the Windows download link look for the files there. If you share the zip on Google Drive too, upload the new one.
 
 Fallback on your own PC (builds the same zip in an Ubuntu container; needs podman): `tools/agent/build_windows_zip.sh` writes `dist/AI-Melee-Windows-x86_64.zip`, which you attach to a new release by hand. melee-pc's own Build workflow only runs when started by hand.
 
