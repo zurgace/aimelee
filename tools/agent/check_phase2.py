@@ -4,7 +4,8 @@
 Boots Captain Falcon vs Captain Falcon on Battlefield with the bridge on and
 drives P2 (the agent port) through inject_script's moves, one input per tick
 in lockstep, while P1 is driven at the same time through the keyboard path
-(MELEE_KEY_FIFO). Then P2 walks up to P1 and jabs until it lands hits.
+(MELEE_KEY_FIFO). Then P2, which spawns on the top platform, drops to P1's level,
+walks up to P1 and jabs until it lands hits.
 
 Checks: P2 walks right then left (x moves each way), short-hops (KneeBend,
 airborne, lands), jabs (Attack11), shields (GuardOn/Guard, shield health
@@ -39,7 +40,7 @@ ATTACK11 = 0x2C
 DAMAGE = range(0x4B, 0x5C)
 
 P1_KEYS = [(5, "Left 250"), (160, "V 80")]  # P1 dashes left right after GO!, then jumps
-HIT_START = 360    # frame P2 starts walking to P1
+HIT_START = 360    # frame P2 starts for P1
 HIT_END = 900      # frame the agent disconnects
 REJOIN_TICKS = 180  # states the second client reads
 
@@ -74,10 +75,14 @@ def run(args):
                 if nxt < HIT_START:
                     p, _ = inject_script.pad_for(script, nxt)
                 else:
-                    # Walk to P1, then jab every 24 frames (A for 2) while close.
+                    # Drop through platforms to P1's level (down, flicked), walk to P1, then jab
+                    # every 24 frames (A for 2) while close.
                     me, them = st.fighters[P2], st.fighters[P1]
                     dx = them.cur_x - me.cur_x
-                    if abs(dx) > 14:
+                    if me.cur_y > them.cur_y + 10:
+                        p = inject_script.pad(y=-80 if nxt % 30 < 4 else 0)
+                        jab_count = 0
+                    elif abs(dx) > 14:
                         p = inject_script.pad(x=inject_script.WALK if dx > 0 else -inject_script.WALK)
                         jab_count = 0
                     else:
@@ -107,6 +112,10 @@ def run(args):
         code = game.wait()
         log = game.log_text()
         slp = game.slp_file()
+        if slp is not None:
+            harness.compare_with_slp(report, states, slp)
+        else:
+            report.check("slp recorded", False, "no .slp in the run directory")
 
     report.check("game exits cleanly", code == 0, f"exit {code}")
     fight = [(st, fr) for st, fr in zip(states, frames) if fr is not None and fr >= 0]
@@ -181,10 +190,6 @@ def run(args):
             st.fighters[P2].input.button == 0 and st.fighters[P2].input.stick_x == 0
             and st.fighters[P2].input.err == 0 and not st.flags & bridge.ST_AGENT_INPUT for st in tail))
     report.check("drop logged", "agent: client dropped" in log)
-    if slp is not None:
-        harness.compare_with_slp(report, states, slp)
-    else:
-        report.check("slp recorded", False, "no .slp in the run directory")
     return report
 
 

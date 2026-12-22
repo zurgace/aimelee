@@ -39,8 +39,8 @@ JUMPS = {0x19, 0x1A}
 ATTACK11 = 0x2C
 
 # replay frame (0 = GO!) -> key line for P1 (MELEE_KEY_FIFO, SDL scancode
-# names; arrows = stick, V = Y (jump), X = A).
-SCRIPT = [(30, "Right 400"), (160, "V 80"), (280, "X 60")]
+# names; arrows = stick, V = Y (jump), X = A). P1 spawns mid-stage: a longer run reaches the edge.
+SCRIPT = [(30, "Right 200"), (160, "V 80"), (280, "X 60")]
 
 
 def run(args):
@@ -106,7 +106,7 @@ def run(args):
                         "%.4f,%.4f / %.4f,%.4f" % spawn[0])
 
         # P1 runs right: P1 moves, P2 does not, and the stick shows up in P1's pad.
-        t0 = sent.get("Right 400")
+        t0 = sent.get("Right 200")
         run_states = [st for st in fight if t0 is not None and t0 <= st.tick <= t0 + 60]
         if run_states:
             p1x = [st.fighters[0].cur_x for st in run_states]

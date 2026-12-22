@@ -241,7 +241,7 @@ class BridgeClient:
                 last_err = e
                 if time.monotonic() >= deadline:
                     raise ConnectionError(f"cannot connect to {self.path}: {last_err}") from e
-                time.sleep(0.1)
+                time.sleep(0.01)  # a debug VS boot starts its match ~50 ms after it listens
         msg_type, payload = self._read_msg(timeout=max(1.0, deadline - time.monotonic()))
         if msg_type != MSG_HELLO:
             raise ConnectionError(f"expected HELLO, got message type {msg_type}")

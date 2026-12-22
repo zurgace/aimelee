@@ -134,7 +134,17 @@ class GameRun:
             raise RuntimeError("the game never opened MELEE_KEY_FIFO")
         self._fifo_file.write(line.strip() + "\n")
 
+    def _close_keys(self):
+        if self._fifo_file is not None:
+            try:
+                self._fifo_file.close()
+            except OSError:
+                pass
+
     def wait(self, timeout=120.0):
+        # The game's reader holds its stdio lock while it blocks on an open pipe, and glibc's exit()
+        # waits for that lock.
+        self._close_keys()
         try:
             return self.proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -150,11 +160,7 @@ class GameRun:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
                 self.proc.wait()
-        if self._fifo_file is not None:
-            try:
-                self._fifo_file.close()
-            except OSError:
-                pass
+        self._close_keys()
 
     def log_text(self):
         text = self.log_path.read_text(errors="replace") if self.log_path.exists() else ""
