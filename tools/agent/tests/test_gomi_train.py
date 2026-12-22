@@ -191,6 +191,33 @@ class TrainTest(unittest.TestCase):
         self.assertFalse(p["latest"].exists())
         self.assertTrue(json.loads(p["info"].read_text())["done"])
 
+    def test_a_run_that_did_not_help_is_not_repeated(self):
+        """Steps so large they only make it worse: nothing is saved, and Train again says so at once."""
+        from slippi_ai import paths as slippi_paths
+
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        with zipfile.ZipFile(slippi_paths.TOY_DATASET / "Raw" / "single_game.zip") as z:
+            z.extractall(tmp / "replays")
+        small = dict(FALCO=7, FALCO_NAME="sheik", MIN_STEPS=2, EPOCHS=0, EVAL_EVERY=2, EVAL_BATCHES=2,
+                     LEARNING_RATE=1.0)
+        p = gt.paths(tmp / "gomi")
+        lines = []
+        with mock.patch.multiple(gt, log=lines.append, **small):
+            rows = gt.parse_new(tmp / "replays", p)
+            owner = gt.owner_of(rows)
+            gt.train(p, rows, owner, os.environ["SLIPPI_BASE_MODEL"])
+            self.assertEqual(lines[-1], "no better than where it started: nothing saved this time", lines)
+            self.assertFalse(p["model"].exists())
+            lines.clear()
+            gt.train(p, rows, owner, os.environ["SLIPPI_BASE_MODEL"])
+            self.assertEqual(len(lines), 1, "no second run")
+            self.assertIn("no better than where it started", lines[0])    # the launcher's result line
+            lines.clear()
+            p["tried"].write_text(p["tried"].read_text().replace("1]", "2]"))    # as if a game was added since
+            gt.train(p, rows, owner, os.environ["SLIPPI_BASE_MODEL"])
+            self.assertGreater(len(lines), 1, "other games: it trains")
+
 
 if __name__ == "__main__":
     unittest.main()

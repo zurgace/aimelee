@@ -83,7 +83,7 @@ def paths(gomi_dir, name="falco"):
     return {"falco": falco, "train": train, "parsed": train / "Parsed", "rows": train / "parsed.json",
             "meta": train / "meta.json", "latest": train / "latest.pkl", "model": falco / "model",
             "info": falco / "model.json", "base": falco / "base-model", "pause": train / "pause",
-            "progress": train / "progress.json"}
+            "progress": train / "progress.json", "tried": train / "tried.json"}
 
 
 def read_progress(gomi_dir):
@@ -265,6 +265,15 @@ def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=No
     if resume is None and start == p["model"] and info.get("games") == len(games) and info.get("done"):
         log(f"{who} has already learned from all {len(games)} of {what}")
         return
+    attempt = [owner, str(start), os.path.getmtime(start), len(games)]
+    try:
+        tried = json.loads(p["tried"].read_text())
+    except (OSError, ValueError):
+        tried = None
+    if resume is None and tried == attempt:
+        log(f"the last run on these {len(games)} of {what} was no better than where it started: play more, "
+            "then train again")
+        return
     state = generic_saving.load_state_from_disk(str(start))    # older models (medium-v2) need its unpickler
     begin = "where she paused" if resume else "her last model" if start == p["model"] else Path(start).name
     log(f"learning from {len(train_rows)} of {what} ({len(test_rows)} held out to check her on), "
@@ -427,6 +436,7 @@ def train(p, rows, owner, base_path, max_minutes=None, games=None, characters=No
         log(f"{who} learned from your games: {first:.2f} -> {best:.2f} error on games she never saw "
             f"({(first - best) / first:.0%} less); saved as {p['model']}")
     else:
+        p["tried"].write_text(json.dumps(attempt))    # the same run again would only repeat this
         log("no better than where it started: nothing saved this time")
 
 
