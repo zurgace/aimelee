@@ -10,7 +10,8 @@ A harness read_mem stalls the emulator about 16 ms (Dolphin waits for its GPU th
 for setup and the menus, never per frame. MemoryWatcher is built on Linux and macOS only.
 
 Addresses (NTSC-U Brawl, P+ v3.2.1; PPLUS.md "1. Live link" says what was checked live):
-  ftEntryManager  u32 [0x80624780] = entries, entry i at +0x244*i: +0x08 word with the active
+  ftEntryManager  u32 [0x80624780] = entries, entry i at +0x244*i: +0x04 id (-1 once freed: a
+                  finished match's entries keep their player number and pointers), +0x08 word with the active
                   instance in byte +0x0A, +0x28 ftOwner* (-> data: damage f32 +0x24, stocks
                   s32 +0x34), +0x34 + 8*instance Fighter*, +0x58 player number (port),
                   +0x5C gmCharacterKind
@@ -42,6 +43,7 @@ PORTS = 4
 SCENE_MANAGER = 0x805A0060
 GAME_GLOBAL = 0x805A00E0
 GAME_FRAME = 0x901812B4  # g_GameFrame.persistentFrameCounter: +1 a game frame
+P1_BUTTONS = 0x805BAD00  # gfPadSystem's first pad: the buttons down, as GameCube bits (Brawl Online's docs)
 
 # Scenes by the first 8 bytes of their name (two watched words).
 SCENE_CSS, SCENE_SSS, SCENE_MATCH = "scSelctC", "scSelSta", "scMelee"  # scSelctCharacter, scSelStage
@@ -81,7 +83,7 @@ def locations(ports=PORTS):
     """{name: Locations.txt line}. Both fighter instances of each entry are watched (Zelda and
     Sheik swap them), and the entry says which is active."""
     lines = {
-        "frame": _line(GAME_FRAME),
+        "frame": _line(GAME_FRAME), "p1_buttons": _line(P1_BUTTONS),
         "scene0": _line(SCENE_MANAGER, 4, 0, 0), "scene1": _line(SCENE_MANAGER, 4, 0, 4),
         "started": _line(SCENE_MANAGER, 4, 0x54, 0xDC),   # u8 +0xDF is the word's low byte
         "game_set": _line(SCENE_MANAGER, 4, 0x54, 0x74),  # u8 +0x74 is the word's high byte
@@ -103,6 +105,7 @@ def locations(ports=PORTS):
         lines[f"css{p}.target"] = _line(*area, 0x1A8, 0x80)
     for i in range(ports):
         e = ENTRY_SIZE * i
+        lines[f"p{i}.id"] = _line(ENTRIES, e + 0x04)
         lines[f"p{i}.active"] = _line(ENTRIES, e + 0x08)
         lines[f"p{i}.port"] = _line(ENTRIES, e + 0x58)
         lines[f"p{i}.char_kind"] = _line(ENTRIES, e + 0x5C)
@@ -215,8 +218,8 @@ def decode(v, ports=PORTS):
     fighters = []
     if in_match:
         for i in range(ports):
-            if v[f"p{i}.port"] >= PORTS:
-                continue  # an unused entry (0xCCCCCCCC: never written)
+            if v[f"p{i}.port"] >= PORTS or v[f"p{i}.id"] == 0xFFFFFFFF:
+                continue  # an unused entry (0xCCCCCCCC: never written), or the last match's (freed)
             k = (v[f"p{i}.active"] >> 8) & 0xFF
             k = k if k in (0, 1) else 0
             f = {name: v[f"p{i}.{k}.{name}"] for name in FIGHTER_FIELDS}

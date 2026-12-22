@@ -497,7 +497,7 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
   Battlefield.
 
 Closed since: the extra frame of delay, more fighters and their total jumps (section 7), the ledge
-options (6), the menus (9), and a crashed AI restarts in place, up to 5 times (`MAX_RESTARTS`).
+options (6), the menus (9), and a crashed AI restarts in place, up to 5 times a match (`MAX_RESTARTS`).
 
 ### 4. Fine-tune and Gomi's Falco
 
@@ -1024,3 +1024,44 @@ load 3.6 at GO).
 - Not opened: Solo, Vault, Options, Data and the Online menu's buttons (`to_css` never needs
   them).
 - Windows: these lines come through MemoryWatcher, like the rest of the live state.
+
+### 10. Match after match, and the AI's token
+
+The owner had to restart the game after every match (2026-12-21). Not run live yet: found from the
+code and Brawl Online's docs, and reproduced on a simulated P+ (`ServeTest` in
+`tests/test_pplus_agent.py`).
+
+- **Cause: the last match's fighters.** Brawl frees a finished match's fighter entries (id +0x04 is
+  -1) but leaves their player number and stale pointers. `decode` only checked the player number, so
+  a second match had "both fighters" while it was still loading. The AI made its choice there, read
+  ftKind 0, and stood still for the whole match ("no AI plays P+ fighter 0x00"), every match after
+  the first.
+  - A first match hid it: entries never used read 0xCCCCCCCC until the fighters are created (frames
+    2 and 92 of the match; GO is 214).
+  - The smoke check hid it too: it waited for GO before the AI looked at its second match. It now
+    looks from the loading on, as real play does.
+- **Changed:**
+  - `decode` skips freed entries, and a refusal holds only until the fighters change.
+  - The limit of 5 AI crashes counts per match. Before, the sixth of a session stopped the AI for good.
+  - 10 s without frames (the game paused) no longer closes Dolphin.
+  - Back on the character select, the AI gives its panel half a second before it touches the pad.
+- **P+'s "Autosave Replays" is set to OFF in memory at boot** (`autosave_off`). The netplay Code Menu we
+  boot has it on. Per Brawl Online's docs it holds the end of each match about 7 s while it writes to
+  the card, and on a full card it tries again forever. Our card is a throwaway copy, so those replays
+  were lost anyway. The player can still turn it on in the Code Menu.
+- **The results screen:** section 3 says one Start per player; Brawl Online's docs say two A presses (the
+  stats, then ready). The AI taps Start every second either way.
+
+**Changing the AI's character in the game** (`Session.carry`), as with a token in Melee:
+
+- Place your own token, press A on the AI's, and press A again on the fighter you want. The AI's hand
+  picks its token up, goes along with yours, and puts it down there.
+- P+ lets a player move a CPU's token but not another player's, and the AI's port is a player's. So the
+  AI does it: it watches P1's hand and A (`p1_buttons`, 0x805BAD00).
+- Only the 11 fighters of `AI_CHARACTERS` that the loaded model knows. On any other icon the log names
+  the ones it plays and the token stays in the AI's hand.
+- Your own token back in your hand (B) calls it off. The character lasts until the game closes; the
+  next start takes the launcher's choice again.
+- **To check live:** that A with an empty hand on the AI's token does nothing else in P+; and that READY
+  TO FIGHT, where A starts the match, doesn't cover the AI's character.
+- In a mirror match both tokens are on one icon: A there picks up your own first.

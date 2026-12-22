@@ -76,12 +76,17 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   (`bundle_python.sh`). The release text is `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.11 are
   published. Keep other releases (`models`) from being marked Latest.
 
-## Where we left off (2026-12-14)
+## Where we left off (2026-12-22)
 
 - **Now:** Project+ (P+): slippi-ai and Gomi playing P+ offline in Brawl Online's Dolphin. The plan,
   its sessions and their notes are in [tools/agent/PPLUS.md](tools/agent/PPLUS.md); what is left is
   in [tools/agent/PPLUS_TODO.md](tools/agent/PPLUS_TODO.md).
-- **Last work:** P+ sessions 6 to 9.
+- **Last work:** P+ plays match after match (from the second one the AI stood still: the last match's
+  fighter entries read as this one's), and the player changes the AI's character on P+'s character
+  select by moving its token (PPLUS.md section 10). Tested on a simulated P+, not in the game yet.
+- **Also 2026-12-22:** a review of the whole repo and its fixes (`git log`). Still to try on the
+  owner's machine: Sudden Death against Gomi, and `check_phase2.py`.
+- **Before that:** P+ sessions 6 to 9.
   - The training data's shield and jumps follow P+'s live rules, and intangibility is read from the
     replays.
   - The live hit status is fixed: before, only Fox and Falco ever read as intangible.
@@ -89,7 +94,7 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   - 11 AI fighters instead of 3.
   - 37 of 61 stages measured.
   - Closed-loop menus.
-- **Before that:** the launcher's **Controller** window (`controller.py`, `melee --pad-monitor`):
+- **Earlier:** the launcher's **Controller** window (`controller.py`, `melee --pad-monitor`):
   both sticks in Melee's units with no Dolphin or test disc, a PhobGCC's calibration steps, each
   main notch's target, and a line that follows the calibration along. Checked on the owner's real
   adapter (idle) and with a scripted calibration. Before that: v0.11, installing for players who
@@ -102,7 +107,8 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   game starts (`--version`); the Windows check passes with the bundled Python. Before that: the
   Dawn cache prune freeze fix (`gpu_cache.cpp` counters are atomics) and v0.10.
 - **Open items for the owner:**
-  - **P+:** a match against slippi-ai from the launcher, and the training runs on today's `main`
+  - **P+:** the smoke check, then several matches in one go against slippi-ai from the launcher,
+    changing its character in between; and the training runs on today's `main`
     (PPLUS_TODO.md "For the owner").
   - **The Controller window on a real PhobGCC:** calibrate with it open. Does the line under the
     sticks match each step, and do X and Y turn the notch the way it says? On Windows too (does
