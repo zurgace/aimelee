@@ -107,8 +107,9 @@ class ControllerTest(unittest.TestCase):
 
         c = D.controllers(slot() + slot(0x100 | 0x10 | 0x40, (127, 0), (0, -127), 44, 0)
                           + slot(0x800, (127, 127), (melee_stick(40) - 128, 0), melee_trigger(43), 255))
-        self.assertEqual(list(c["main"][0]), [0.5, 1.0, 0.5 + 56 / 160])     # full diagonal: Melee's circle
-        self.assertEqual(c["main"][1][2], 0.5 + 56 / 160)
+        edge = np.float32(0.5 + 56 / 160)    # as stored: numpy 1 (Ubuntu's, in the release) compares as float64
+        self.assertEqual(list(c["main"][0]), [0.5, 1.0, edge])     # full diagonal: Melee's circle
+        self.assertEqual(c["main"][1][2], edge)
         self.assertEqual(list(c["c"][1]), [0.5, 0.0, 0.5])
         self.assertEqual(c["c"][0][2], 0.5 + 40 / 160)
         self.assertEqual(list(c["shoulder"]), [0.0, 0.0, 1.0])                # 44 doesn't shield in P+
