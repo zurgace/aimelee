@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Wire format of the agent bridge (MELEE_AGENT_SOCKET, see agent_bridge.h).
  *
- * One AF_UNIX SOCK_STREAM connection: the game listens, one agent process
- * connects. Every message is an AgentMsgHeader followed by `size` payload
+ * One stream connection (AF_UNIX, or TCP on loopback): the game listens, one
+ * agent process connects. Every message is an AgentMsgHeader followed by `size` payload
  * bytes. All fields are little-endian and the structs are packed, so the
  * Python side (tools/agent/bridge.py) reads them with a fixed struct format;
  * the sizes below are part of the protocol and checked at compile time.

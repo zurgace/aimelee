@@ -20,7 +20,6 @@ import json
 
 import numpy as np
 
-PLAYER_FIELD_ORDER = None  # from the file: the spec lists fields in embedding order
 
 
 def _nl(name, alpha):

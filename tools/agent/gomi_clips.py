@@ -43,7 +43,6 @@ MASK = (bridge.BUTTON_A | bridge.BUTTON_B | bridge.BUTTON_X | bridge.BUTTON_Y | 
 VERSION = 1
 
 DIST = ((12, "touch"), (25, "close"), (45, "mid"), (80, "far"))
-KINDS = ("shine", "laser", "grab", "attack", "shield", "move")
 PLAN_KINDS = {"approach": ("attack", "shine", "grab"), "pressure": ("attack", "shine", "grab"),
               "zone": ("laser",), "defend": ("shield", "shine"), "space": ("move", "laser")}
 LASERS = range(0x155, 0x15B)      # Falco's and Fox's blaster, ground and air
@@ -105,7 +104,7 @@ def as_pad(p, d):
     """A stored pad (facing the opponent) as her controller, the opponent in direction d."""
     buttons, sx, sy, cx, cy, trigger = p
     return bridge.Pad(button=buttons, stick_x=sx * d, stick_y=sy, cstick_x=cx * d, cstick_y=cy,
-                         trigger_r=trigger if not buttons & bridge.BUTTON_L else 0,
+                      trigger_r=trigger if not buttons & bridge.BUTTON_L else 0,
                       trigger_l=trigger if buttons & bridge.BUTTON_L else 0)
 
 

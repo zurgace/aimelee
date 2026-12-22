@@ -6,7 +6,7 @@
 #
 #   tools/agent/bundle_python.sh windows|linux <folder>
 #
-# Needs curl, tar, unzip, sha256sum and python3 with pip (for "pip download"; $PYTHON to use another).
+# Needs curl, tar, sha256sum and python3 with pip (for "pip download"; $PYTHON to use another).
 set -euo pipefail
 
 PBS="https://github.com/astral-sh/python-build-standalone/releases/download/20261210"
@@ -41,10 +41,13 @@ curl -fsSL "${PBS}/${tgz}" -o "${work}/python.tar.gz"
 echo "${sha}  ${work}/python.tar.gz" | sha256sum -c --quiet -
 rm -rf "${dest}/python"
 tar -xzf "${work}/python.tar.gz" -C "${dest}"  # makes python/
-"${PYTHON:-python3}" -m pip download -q --only-binary=:all: --no-deps --python-version 3.12 "${platforms[@]}" \
+py="${PYTHON:-python3}"
+"${py}" -m pip download -q --only-binary=:all: --no-deps --python-version 3.12 "${platforms[@]}" \
     "${NUMPY}" "${UV}" -d "${work}/wheels"
-unzip -q "${work}"/wheels/numpy-*.whl -d "${dest}/python/${site}"
+# Python's own unzip: GitHub's Windows runners no longer have the command.
+"${py}" -m zipfile -e "${work}"/wheels/numpy-*.whl "${dest}/python/${site}"
 # uv's wheel carries the uv binaries as scripts: they go beside python(.exe).
-unzip -q -j "${work}"/wheels/uv-*.whl 'uv-*.data/scripts/*' -d "${dest}/python/${bin}"
+"${py}" -m zipfile -e "${work}"/wheels/uv-*.whl "${work}/uv"
+cp "${work}"/uv/uv-*.data/scripts/* "${dest}/python/${bin}/"
 chmod +x "${dest}/python/${bin}"/uv*
 echo "bundle_python: ${dest}/python ($(du -sh "${dest}/python" | cut -f1))"

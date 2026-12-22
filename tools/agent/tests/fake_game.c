@@ -107,6 +107,12 @@ int main(int argc, char** argv) {
         fprintf(stderr, "fake_game: no client\n");
         return 1;
     }
+    /* Lockstep only waits once the agent has sent an input: without one first, every tick could run
+     * before the client gets going. */
+    for (int i = 0; i < 5000 && agent_link_stats()->inputs_received == 0; i++) {
+        agent_link_poll();
+        usleep(1000);
+    }
     AgentPad pad;
     memset(&pad, 0, sizeof pad);
     for (uint32_t t = 1; t <= (uint32_t)ticks; t++) {
@@ -121,6 +127,12 @@ int main(int argc, char** argv) {
     const AgentLinkStats* s = agent_link_stats();
     printf("stats sent %u dropped %u received %u misses %u\n", s->states_sent, s->states_dropped,
         s->inputs_received, s->misses);
+    fflush(stdout);
+    /* Let the client close first: it may still be sending. */
+    for (int i = 0; i < 5000 && agent_link_connected(); i++) {
+        agent_link_poll();
+        usleep(1000);
+    }
     agent_link_close();
     return 0;
 }

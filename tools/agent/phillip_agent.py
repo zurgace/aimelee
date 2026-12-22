@@ -70,7 +70,6 @@ class PhillipAgent:
         self.action = 0
         self.chain = None
         self.chain_index = 0
-        self.last_probs = None
 
     def _send(self, me):
         c = self.chain[self.chain_index]
@@ -95,7 +94,6 @@ class PhillipAgent:
 
         self.model.epsilon = self.epsilon
         probs, self.hidden = self.policy_fn(history, delayed, self.hidden)
-        self.last_probs = probs
         action = self.rng.choice(self.model.num_actions, p=probs)
         self.steps += 1
 

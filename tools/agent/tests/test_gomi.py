@@ -136,6 +136,19 @@ class GomiTest(unittest.TestCase):
         finally:
             fake.close()
 
+    def test_she_keeps_playing_in_sudden_death(self):
+        """The match goes straight into Sudden Death, whose frames count from 0 again."""
+        b = self.brain("http://127.0.0.1:9/api/chat")
+        g = Game(b)
+        g.start()
+        g.frame = 28800
+        g.tick()
+        g.frame = 0
+        g.tick()
+        self.assertEqual(b.last_frame, 1)
+        b.end_match()
+        b.close()
+
     def test_game_never_waits_for_her(self):
         fake = FakeOllama(delay=0.5)
         try:
@@ -574,6 +587,9 @@ class GomiTest(unittest.TestCase):
                 b.watch(state(g.frame, g.me, g.opp), 1, 0)
             b.watch(state(g.frame, g.me, g.opp), 1, 0)          # the same frame again: counted once
             self.assertEqual(b.tally["net"]["dealt"], 40)
+            g.frame, g.opp.percent = 0, 60                      # Sudden Death counts from 0 again
+            b.watch(state(g.frame, g.me, g.opp), 1, 0)
+            self.assertEqual(b.tally["net"]["dealt"], 50)
             b.end_match()
             b.close()
             record = json.loads((char / "matches.jsonl").read_text().splitlines()[-1])

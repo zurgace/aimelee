@@ -69,7 +69,7 @@ Troubleshooting
   driver, then run game\RUN-AND-LOG.bat and read game\melee-pc.log.
 - AI-Melee.exe can't find its Python: extract the whole zip again and start
   AI-Melee.exe from the extracted folder.
-- Wrong disc remembered: delete ai-melee\settings.json.
+- Wrong disc remembered: press "Change..." next to the disc in the launcher.
 - A box controller (HayBox, B0XX, Frame1) can't dash: tick "I play on a box
   controller" in the launcher.
 - The launcher doesn't open: use "Play AI-Melee.bat" and read its console.

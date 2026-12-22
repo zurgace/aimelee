@@ -12,7 +12,7 @@ Falco players she imitates (gomi_replays.py).
 """
 
 import fox_moves
-from mario_moves import NEUTRAL, A, B, X, pad, sign, situation  # noqa: F401  (situation: same reading)
+from mario_moves import NEUTRAL, A, B, pad, sign, situation  # noqa: F401  (situation: same reading)
 
 FALCO = 0x14  # CKind
 NAME = "Falco"

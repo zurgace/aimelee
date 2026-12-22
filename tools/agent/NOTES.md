@@ -83,16 +83,15 @@ By hand: `play.py` (or the launcher) with `--quick`; `dump_state.py` (live state
 - **Clang targets** (Android, Apple, Windows ARM64): `max_jumps` would read byte-swapped (as in slp.c). Linux and Windows x86_64 build with GCC.
 - **Approximations:** `hitstun_frames_left` reads `Fighter::mv` as Phillip did; `character` is derived from the CKind; spawns are vanilla (Phillip's Dolphin used neutral spawns).
 - **Never under** netplay, record/replay or synctest: the bridge refuses to arm.
-- **One flaky `unittest discover` run** (errors=1, text not captured), never reproduced in 21 later runs.
 
 ## Windows
 
-- `ai-melee-windows.yml` (workflow_dispatch with `release_tag`, or an `ai-melee-v*` tag) builds upstream's Windows zip and adds `ai-melee/` (`package_windows_agent.sh`): the Python tools, `AI-Melee.exe` (`windows/ai_melee_exe.c`, opens the launcher with `pyw.exe`, the windowless Python), `Play AI-Melee.bat` and `README-AI-Melee.txt`. Releases v0.3 to v0.10 are published.
+- `ai-melee-windows.yml` (workflow_dispatch with `release_tag`, or an `ai-melee-v*` tag) builds upstream's Windows zip and adds `ai-melee/` (`package_windows_agent.sh`): the Python tools, `AI-Melee.exe` (`windows/ai_melee_exe.c`, opens the launcher with the zip's own `python\pythonw.exe`), `Play AI-Melee.bat` and `README-AI-Melee.txt`. It also builds the Linux tarball. Releases v0.3 to v0.11 are published.
 - Quit on Windows: `taskkill` without `/F` first (a graceful close), then forced after a grace period (`launcher.stop_command`, `quit_grace_s`).
 
 ## play.py extras and environment variables
 
-`play.py --help` lists every option: `--brain`, `--reaction`, `--agent`, `--port`, `--delay`, `--epsilon`, `--sync`, `--timeout-ms`, `--frame-lag`, `--quick`, `--record`, `--tcp`, `--gomi`, `--box-controller`, `--p2-pick`, `--random-stages`.
+`play.py --help` explains every option.
 
 | Variable (read by the game) | Meaning |
 |---|---|

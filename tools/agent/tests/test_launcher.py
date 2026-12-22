@@ -82,6 +82,8 @@ class StatusTest(unittest.TestCase):
         self.assertEqual(launcher.status_for(line, brain), want, line)
 
     def test_log_lines(self):
+        self.check("play: downloading Phillip's 2017 agents from GitHub (first run only) ...",
+                   ("setup", "Downloading Phillip's 2017 agents (first time only)..."))
         self.check("play: exporting FalconFalconBF from Phillip's checkpoints with TensorFlow 2.13.",
                    ("setup", "Converting the 2017 agents (first time only: a few minutes)..."))
         self.check("play: agents: Captain Falcon, Peach (+ Ganondorf as stand-ins)",
@@ -536,6 +538,17 @@ class WindowTest(unittest.TestCase):
             self.assertIn("AI ready: pick your characters and play", r.stdout, r.stderr[-2000:])
             self.assertIn("OPTIONS_BACK 1", r.stdout)
             self.assertIn("model ready", (Path(tmp) / "ai-melee.log").read_text())
+
+    def test_ai_ready_when_the_2017_agents_step_in(self):
+        """Without slippi-ai there is no "model ready" line: agent.py connecting means ready."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "GALE01.iso").write_bytes(b"")
+            (Path(tmp) / "fake_play.py").write_text(
+                "print('play: slippi-ai is not available (see above): the 2017 agents play')\n"
+                "print('[    1.950] agent: client connected (#1)')\n")
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", WINDOW_RUN, str(AGENT), tmp],
+                               capture_output=True, text=True, timeout=60)
+            self.assertIn("AI ready: pick your characters and play", r.stdout, r.stderr[-2000:])
 
     def test_play_project_plus(self):
         with tempfile.TemporaryDirectory() as tmp:

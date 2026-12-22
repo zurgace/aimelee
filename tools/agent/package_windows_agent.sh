@@ -23,8 +23,7 @@ fi
 rm -rf "${STAGE}" "${OUT_ZIP}"
 mkdir -p "${STAGE}"
 (cd "${STAGE}" && unzip -q "${BASE_ZIP}")
-# Upstream wraps everything in melee-windows-x86_64/; ours is AI-Melee/, the
-# folder the README tells people to put Phillip into.
+# Upstream wraps everything in melee-windows-x86_64/; ours is AI-Melee/.
 shopt -s nullglob
 top=("${STAGE}"/*)
 ROOT_IN_ZIP="${STAGE}/AI-Melee"

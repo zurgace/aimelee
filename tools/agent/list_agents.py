@@ -48,12 +48,9 @@ def load_params(path):
 
 
 def find_agents(root):
+    """Every folder with params; weights_state marks those without weights."""
     for params in sorted(root.rglob("params")):
-        d = params.parent
-        if any((d / n).exists() for n in ("snapshot", "snapshot.index")):
-            yield d
-        else:
-            yield d  # listed, marked as missing weights
+        yield params.parent
 
 
 def weights_state(d):
