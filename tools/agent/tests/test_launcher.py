@@ -60,13 +60,15 @@ class OptionsTest(unittest.TestCase):
 
     def test_project_plus(self):
         opts = launcher.load_options({"disc": __file__, "launcher": {"game": "pplus", "pplus_character": "marth",
-                                                                     "gomi": True}}, environ={})
+                                                                     "gomi": True}}, environ={}, windows=False)
         self.assertEqual(launcher.play_args(opts), ["--game", "pplus", "--character", "marth", "--gomi"],
                          "Brawl Online's disc, not Melee's; with Gomi on, her P+ Falco network plays")
         opts["gomi"] = False
         self.assertEqual(launcher.play_args(opts), ["--game", "pplus", "--character", "marth"])
         opts = launcher.load_options({"launcher": {"game": "brawl", "pplus_character": "kirby"}}, environ={})
         self.assertEqual((opts["game"], opts["pplus_character"]), ("melee", "random"))
+        opts = launcher.load_options({"launcher": {"game": "pplus"}}, environ={}, windows=True)
+        self.assertEqual(opts["game"], "melee", "Windows can't run it, and its choice is hidden there")
         import play
         self.assertEqual({v for v, _ in launcher.PPLUS_CHARACTERS}, set(play.PPLUS_CHARACTERS))
 
