@@ -435,8 +435,9 @@ def agent_params(phillip, agent):
     return params
 
 
-PPLUS_CHARACTERS = ("falco", "fox", "marth", "falcon", "luigi", "peach", "samus", "sheik", "puff",
-                    "pikachu", "yoshi", "random")  # pplus_agent.AI_CHARACTERS
+PPLUS_CHARACTERS = {"random": "Random", "falco": "Falco", "fox": "Fox", "marth": "Marth",  # pplus_agent.AI_CHARACTERS
+                    "falcon": "Captain Falcon", "luigi": "Luigi", "peach": "Peach", "samus": "Samus",
+                    "sheik": "Sheik", "puff": "Jigglypuff", "pikachu": "Pikachu", "yoshi": "Yoshi"}
 
 
 def pplus_command(python, model, character):

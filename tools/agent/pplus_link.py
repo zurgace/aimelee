@@ -433,12 +433,6 @@ class Link:
             shutil.rmtree(self.run, ignore_errors=True)
             self.run = None
 
-    def dolphin_log(self, tail=4000):
-        try:
-            return (self.run / "dolphin.out").read_text(errors="replace")[-tail:]
-        except (OSError, TypeError):
-            return ""
-
 
 def resolve(args):
     """settings.json's "pplus" updated from --iso / --dolphin, then the install found."""

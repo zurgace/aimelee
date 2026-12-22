@@ -28,21 +28,13 @@ import harness  # noqa: E402
 import pplus_link  # noqa: E402
 import pplus_menu  # noqa: E402
 import pplus_state  # noqa: E402
+from pplus_agent import fighter, percentile  # noqa: E402
 
 FT_FOX, FT_FALCO = 0x06, 0x13  # ftKind
 # Action (status) ids seen live on P+ v3.2.1.
 WAIT, DASH, RUN, JUMP_SQUAT, JUMP, JUMP_AERIAL = 0, 3, 4, 10, 11, 12
 GUARD_ON, GUARD, SPOT_DODGE, JAB, LANDING_FALL_SPECIAL = 26, 27, 30, 36, 25
 P2 = 1
-
-
-def fighter(s, port):
-    return next((f for f in s.fighters if f.port == port), None)
-
-
-def percentile(values, q):
-    v = sorted(values)
-    return v[min(len(v) - 1, int(q * len(v)))] if v else float("nan")
 
 
 class Driver:

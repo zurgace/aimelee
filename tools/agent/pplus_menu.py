@@ -11,10 +11,8 @@ ROSTER = 0x80680DE0            # P+'s CSS icon order: MuSelchkind bytes, 0xFF af
 STAGE_PAGES = 0x8042C524       # per page {u8 count, u8 slot[39]}, stride 0x28
 PAGE_COUNT = 3                 # the SSS's pages (21, 21 and 19 stages on P+ v3.2.1)
 STAGE_SLOT_KINDS = 0x8042C5EC  # slot -> {u8 stage kind, u8 cosmetic}
-NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
-SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 # The SSS's page button (sss.item 53, under the grid on the right): each A shows the next page,
 # 0 -> 1 -> 2 -> 0. The SSS opens on page 0 every visit; no watched value says which page shows.
 PAGE_ITEM, PAGE_BUTTON = 53, (9.5, -21.25)

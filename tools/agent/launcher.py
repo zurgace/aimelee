@@ -60,9 +60,7 @@ BRAINS = [
     ("classic", "2017 agents only"),
 ]
 GAMES = [("melee", "Melee"), ("pplus", "Project+ (in Brawl Online's Dolphin)")]
-PPLUS_CHARACTERS = [("random", "Random"), ("falco", "Falco"), ("fox", "Fox"), ("marth", "Marth"),
-                    ("falcon", "Captain Falcon"), ("luigi", "Luigi"), ("peach", "Peach"), ("samus", "Samus"),
-                    ("sheik", "Sheik"), ("puff", "Jigglypuff"), ("pikachu", "Pikachu"), ("yoshi", "Yoshi")]
+PPLUS_CHARACTERS = list(play.PPLUS_CHARACTERS.items())
 DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False, "box": False,
             "game": "melee", "pplus_character": "random"}
 
