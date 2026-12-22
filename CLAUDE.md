@@ -84,6 +84,8 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
 - **Last work:** P+ plays match after match (from the second one the AI stood still: the last match's
   fighter entries read as this one's), and the player changes the AI's character on P+'s character
   select by moving its token (PPLUS.md section 10). Tested on a simulated P+, not in the game yet.
+- **Also 2026-12-22:** a review of the whole repo and its fixes (`git log`). Still to try on the
+  owner's machine: Sudden Death against Gomi, and `check_phase2.py`.
 - **Before that:** P+ sessions 6 to 9.
   - The training data's shield and jumps follow P+'s live rules, and intangibility is read from the
     replays.

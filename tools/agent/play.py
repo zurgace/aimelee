@@ -70,7 +70,8 @@ Options:
                      off): she picks the game plan, and learns after each
                      match (gomi_brain.py; tools/agent/gomi/ keeps her lessons)
   --quick            skip the menus: boot straight into a Falcon match (or
-                     --agent's matchup): debug VS, both ports human
+                     --agent's matchup; Falco with --gomi): debug VS, both
+                     ports human
   --record FILE      record every state the agent sees (dump_state format;
                      verify_model.py --record replays it through Phillip)
   --tcp              use loopback TCP instead of a Unix socket (always on
@@ -118,7 +119,13 @@ import roster  # noqa: E402
 
 PHILLIP_ZIP = "https://github.com/vladfi1/phillip/archive/114aea4c446b31359c5637b271db52b200440caa.zip"
 UV_EXPORT = ["--python", "3.11", "--with", "tensorflow-cpu==2.13.*", "--with", "attrs"]
-PIP = "py -m pip install" if WINDOWS else "python3 -m pip install"
+
+
+def get_it(package, arch):
+    """How to get a missing Python package. The Windows download's own Python has them all."""
+    if WINDOWS:
+        return "AI-Melee's own Python has it: extract the whole zip again"
+    return f"python3 -m pip install {package}  (Arch/CachyOS: sudo pacman -S {arch})"
 
 
 def fail(msg):
@@ -253,8 +260,7 @@ def export(agents, phillip, delay=None, out=None):
         cmd += ["--delay", str(delay)]
     uv = uv_command()
     if uv is None:
-        fail(f"the agents' weights are not exported yet, and that needs uv: {PIP} uv"
-             + ("" if WINDOWS else "  (Arch/CachyOS: sudo pacman -S uv)"))
+        fail(f"the agents' weights are not exported yet, and that needs uv: {get_it('uv', 'uv')}")
     print(f"play: exporting {', '.join(agents)} from Phillip's checkpoints with TensorFlow 2.13.\n"
           "      First run only: uv downloads Python 3.11 and TensorFlow (~250 MB), "
           "which takes a few minutes ...", flush=True)
@@ -314,7 +320,7 @@ def ensure_slippi_env():
         return slippi_python()
     uv = uv_command()
     if uv is None:
-        print(f"play: slippi-ai needs uv to set up its environment: {PIP} uv", flush=True)
+        print(f"play: slippi-ai needs uv to set up its environment: {get_it('uv', 'uv')}", flush=True)
         return None
     print("play: setting up the newer Phillip (slippi-ai): Python 3.12, TensorFlow and slippi-ai\n"
           "      into tools/agent/slippi-env (about 2.5 GB). First run only; this takes a while ...",
@@ -365,10 +371,12 @@ def ensure_slippi_model(explicit):
 
 
 def probe_slippi(python, model):
-    """Time the model once on this machine; the result is kept beside it.
+    """Time the model once on this machine; the result is kept beside it, until the model changes.
     Returns the CKinds the model plays, or None when it cannot run."""
     out = model.with_name(model.name + ".probe.txt")
-    if not out.exists() or "\nckinds:" not in out.read_text():  # older probes lack the CKinds
+    timed = (not out.exists() or out.stat().st_mtime < model.stat().st_mtime
+             or "\nckinds:" not in out.read_text())  # older probes lack the CKinds
+    if timed:
         print(f"play: timing {model.name} on this machine (once) ...", flush=True)
         r = subprocess.run([str(python), str(HERE / "slippi_agent.py"), "--probe", str(model),
                             "--async-inference"], capture_output=True, text=True)
@@ -378,7 +386,7 @@ def probe_slippi(python, model):
         out.write_text(r.stdout)
     ckinds = []
     for line in out.read_text().splitlines():
-        if line.startswith(("type:", "load:")):
+        if line.startswith("type:") or timed and line.startswith("load:"):  # an old timing isn't today's
             print(f"play: slippi-ai {line}", flush=True)
         elif line.startswith("ckinds:"):
             ckinds = [int(c) for c in line.split(":", 1)[1].split(",") if c.strip()]
@@ -432,8 +440,9 @@ def agent_params(phillip, agent):
     return params
 
 
-PPLUS_CHARACTERS = ("falco", "fox", "marth", "falcon", "luigi", "peach", "samus", "sheik", "puff",
-                    "pikachu", "yoshi", "random")  # pplus_agent.AI_CHARACTERS
+PPLUS_CHARACTERS = {"random": "Random", "falco": "Falco", "fox": "Fox", "marth": "Marth",  # pplus_agent.AI_CHARACTERS
+                    "falcon": "Captain Falcon", "luigi": "Luigi", "peach": "Peach", "samus": "Samus",
+                    "sheik": "Sheik", "puff": "Jigglypuff", "pikachu": "Pikachu", "yoshi": "Yoshi"}
 
 
 def pplus_command(python, model, character):
@@ -475,6 +484,22 @@ def play_pplus(args):
     return proc.wait()
 
 
+def quick_env(args):
+    """--quick: the game's variables for a debug match with a character the AI plays on its port."""
+    if args.port > 2:
+        fail("--quick seats ports 1 and 2 only; use --port 1 or 2")
+    params = {"char": "falco"} if args.gomi else agent_params(args.phillip, args.agent or "FalconFalconBF")
+    me = phillip_obs.CKIND_BY_PHILLIP_NAME.get(params.get("char"), 0)
+    them = phillip_obs.CKIND_BY_PHILLIP_NAME.get(args.opponent or params.get("char"), me)
+    chars = [them, them]
+    chars[args.port - 1] = me
+    env = dict(MELEE_BOOT_SCENE="vs", MELEE_DEBUG_VS_CHARS=f"{chars[0]},{chars[1]}")
+    stage = phillip_obs.STKIND_BY_PHILLIP_NAME.get(params.get("stage", "final_destination"))
+    if stage is not None and stage != 0x20:  # the debug match is on Final Destination already
+        env["MELEE_DEBUG_VS_STAGE"] = str(stage)
+    return env
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", choices=["melee", "pplus"], default="melee",
@@ -514,8 +539,7 @@ def main():
     try:
         import numpy  # noqa: F401
     except ImportError:
-        fail(f"the agent needs numpy: {PIP} numpy"
-             + ("" if WINDOWS else "  (Arch/CachyOS: sudo pacman -S python-numpy)"))
+        fail(f"the agent needs numpy: {get_it('numpy', 'python-numpy')}")
     if args.delay is not None and args.agent is None:
         fail("--delay applies to one agent: give --agent with it")
     settings = load_settings()
@@ -525,7 +549,7 @@ def main():
     melee = find_melee(args.melee)
     if args.gomi and args.agent is not None:
         fail("--gomi takes over P2 by itself: leave out --agent")
-    if not args.gomi or args.quick:  # Gomihyu alone needs no Phillip
+    if not args.gomi:  # Gomihyu alone needs no Phillip
         args.phillip = find_phillip(args.phillip, args.agent or "FalconFalconBF", download=True)
     disc = find_disc(args.iso, settings)
     python = sys.executable
@@ -591,17 +615,7 @@ def main():
     if args.p2_pick == "on" and ai_chars:
         env["MELEE_AGENT_CSS_CHARS"] = ai_chars
     if args.quick:
-        if args.port > 2:
-            fail("--quick seats ports 1 and 2 only; use --port 1 or 2")
-        params = agent_params(args.phillip, args.agent or "FalconFalconBF")
-        me = phillip_obs.CKIND_BY_PHILLIP_NAME.get(params.get("char"), 0)
-        them = phillip_obs.CKIND_BY_PHILLIP_NAME.get(args.opponent or params.get("char"), me)
-        chars = [them, them]
-        chars[args.port - 1] = me
-        env.update(MELEE_BOOT_SCENE="vs", MELEE_DEBUG_VS_CHARS=f"{chars[0]},{chars[1]}")
-        stage = phillip_obs.STKIND_BY_PHILLIP_NAME.get(params.get("stage", "final_destination"))
-        if stage is not None and stage != 0x20:  # the debug match is on Final Destination already
-            env["MELEE_DEBUG_VS_STAGE"] = str(stage)
+        env.update(quick_env(args))
 
     who = "Gomihyu" if args.gomi else args.agent or "Phillip's agents"
     print(f"play: {melee} with {who} on P{args.port}; disc {disc}", flush=True)

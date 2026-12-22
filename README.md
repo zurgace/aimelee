@@ -170,7 +170,7 @@ The newer Phillip also plays Project+, the Brawl mod, offline, in the Dolphin th
 
 1. Install Brawl Online and open it once with your own NTSC-U Brawl disc image, so it sets up Project+.
 2. In AI-Melee's launcher, choose **Project+** and the AI's fighter: Captain Falcon, Falco, Fox, Jigglypuff, Luigi, Marth, Peach, Pikachu, Samus, Sheik, Yoshi or **Random**. Then press **Play**.
-3. When it says **AI ready**, pick your character on P1 and a stage. The AI takes P2, and P1 uses the controls you set in Brawl Online's Dolphin. After a match, Start on the results screen goes back to the character select.
+3. When it says **AI ready**, pick your character on P1 and a stage. The AI takes P2, and P1 uses the controls you set in Brawl Online's Dolphin. After a match, Start on the results screen goes back to the character select. To change the AI's fighter there, press A on its token, then on another of its fighters.
 
 It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py` trains it on your own Project+ replays; with `--falco` after that, it trains the Falco that plays when Gomihyu is ticked.
 

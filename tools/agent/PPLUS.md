@@ -2,7 +2,8 @@
 
 The plan for bringing slippi-ai (the newer Phillip) and Gomihyu to Project+, offline, beside Melee.
 Agreed with the owner on 2026-12-11. Each session writes what it verified in its own section at the
-end. CLAUDE.md's rules apply unchanged: nothing under `src/` changes for this.
+end; where a later session found an earlier one wrong, the earlier text is corrected and names it.
+CLAUDE.md's rules apply unchanged: nothing under `src/` changes for this.
 
 ## Shape
 
@@ -33,12 +34,12 @@ end. CLAUDE.md's rules apply unchanged: nothing under `src/` changes for this.
   0-255), `pad_clear`, `wait_frame` (`frame` or `input_polls`), `pause`/`resume`/`frame_advance`.
   `input_polls` counts the game's own pad reads, one per game frame. The launcher's installed
   Dolphin (v0.2.42; on Linux `~/.config/Brawl Online/netplay/usr/bin/project-plus-dolphin`)
-  contains it; not run yet.
+  contains it.
 - **Memory** (Brawl Online `docs/brawl-memory-map.md`, verified live on an NTSC-U Rev 1 disc with P+
-  v3.2; Rev 2 has the same layout; the launcher now ships P+ v3.2.1, so re-check): fighters through
+  v3.2; Rev 2 and P+ v3.2.1 have the same layout, section 1): fighters through
   the ftEntryManager at `0x80624780`. Documented: damage, stocks, position and the previous one,
-  facing, action (status kind), motion kind and frame, fighter kind. Not yet: ground or air, jumps
-  left, shield, invulnerability, projectiles.
+  facing, action (status kind), motion kind and frame, fighter kind. Found by the sessions: ground,
+  air or ledge, jumps, shield and invulnerability. Not read: projectiles.
 - **Replays** (Brawl Online `docs/design/replays.md`): `.brep`, a chunked container with the magic
   `89 42 52 50 0D 0A 1A 0A`. Chunks: `INFO` (JSON metadata), `SETP` (the match setup), `FTSP` (JSON:
   the fighter memory layout), `FRMS` (each frame's inputs and checksums, 60 frames a chunk), `FTRM`
@@ -103,7 +104,8 @@ All checked live on 2026-12-11 on the owner's CachyOS machine. The setup:
   - replays, streaming and analytics off;
   - offline input delay 0;
   - `--harness-port`.
-- Boot reaches the character select with no input. The harness answers protocol 1.
+- Boot reaches the character select with no input (v0.2.44 opens a menu first: section 9). The
+  harness answers protocol 1.
 - The user folder copies the launcher's Config and Wii NAND but not `Online`. The card is a reflink
   on btrfs (a copy elsewhere).
 - GCPad1 stays the player's own mapping. GCPad2-4 are bound to nothing, so only the harness drives
@@ -143,12 +145,11 @@ it lists)
     - **+0x08 motion:** kind +0x58, frame f32 +0x40.
     - **+0x0C posture:** x +0x0C, y +0x10, the previous x/y +0x18/+0x1C (speed = difference),
       facing f32 +0x40 (±1).
-    - **+0x14 situation:** +0x2C is 0 on the ground, 2 in the air, 5 dead. 1 (cliff) was not seen.
-    - **+0x1C collision hit:** +0x6A0 is 0 normally, 2 during a spot dodge's intangibility,
-      3 while dead and on the respawn platform.
+    - **+0x14 situation:** +0x2C is 0 on the ground, 1 on the ledge, 2 in the air, 5 dead.
+    - **+0x20 collision hit:** the whole-body status at +0x60 is 0 normally, 1 invincible (after a
+      respawn), 2 intangible, 3 dead or respawning (section 6; +0x1C is the collision attack module).
     - **+0x64 work manage:** +0x20 instance work; its ints* +0x0C [1] is jumps used (0/1/2); its
-      floats* +0x14 [3] is the shield (60.0 full; it drains about 0.27 a frame held and
-      regenerates).
+      floats* +0x14 [3] is the shield (60.0 full; section 6 has its rules).
     - **+0x70 status:** the action (status kind) at +0x34.
     - **+0x5C:** the processed main stick, x f32 at +0x38 and y at +0x3C (used for the
       calibration).
@@ -229,9 +230,6 @@ it lists)
 
 **Still unknown**
 
-- **Jumps left:** only jumps used is read. The maximum per character (Jigglypuff, Kirby, Meta
-  Knight) is not found yet.
-- **Cliff:** situation 1 was not seen.
 - **Respawn:** after a timed-out respawn platform the fighter was not invulnerable. A platform left
   early was not tried.
 - **Projectiles:** not read.
@@ -312,13 +310,13 @@ libmelee's ledge 71.3), by character; not used for the transform.
 **Units.** Shield: P+'s codeset sets Max Shield Strength to 60 (`Injects/Fighter/Constants.asm`,
 "[50->60]"), Melee's value, so it passes unchanged. Jumps left: Melee's is max jumps - jumps used
 (`src/pc/slp.c`); Brawl's instance work int `Jump_Count` counts jumps used, the ground one included,
-against the fighter's total jumps (P+'s grab code reads it at `[fighter+0xD0]+0x3B0`), so
+against the fighter's total jumps (`[[fighter+0x60]+0xD0]+0x3B0`, section 3), so
 `jumps_left(used, total)`. Neither value is in the replays' blocks: the live link reads them.
 
 **Still unknown:**
 
-- Stages never played in these replays (45 of P+'s 61) have no transform: `stage_transform` gives
-  None. The approximate stages' Melee choices are by width and platforms; moving or uneven
+- Stages never played in these replays have no transform here; section 8 measured 21 more. The
+  approximate stages' Melee choices are by width and platforms; moving or uneven
   platforms (Smashville, Fountain's sides, Bowser's Castle, Sky Sanctuary) are not lined up.
 - Specials of medium-v2's Ice Climbers, Jigglypuff, Pikachu and Yoshi (in no replay here), and
   of every fighter not in `SPECIALS`; Falcon's ground dive, dive catch and throw, Peach's bomber,
@@ -327,8 +325,6 @@ against the fighter's total jumps (P+'s grab code reads it at `[fighter+0xD0]+0x
   `DEAD_DOWN`), `Standby` between a KO and the respawn (`DEAD_DOWN`), Brawl's one Rebirth status
   (`ON_HALO_WAIT`, no descent), `Turn_Dash` as `TURNING`, wall jumps as `WALL_TECH_JUMP`, Brawl's
   separate smash charge statuses folded into Melee's smash.
-- Jump_Count's exact behaviour (when it resets, what a walk-off does), the shield work float's
-  address, and the stick calibration: the live link's.
 
 ### 3. slippi-ai plays P+
 
@@ -354,9 +350,7 @@ v0.2.44 (session 1 had v0.2.42), still P+ v3.2.1 on an NTSC-U Rev 2 disc.
   - `--trace FILE` writes one JSON line a step: P+'s fighters, what the AI saw, its pad.
 - **Frame numbers:** the match's first frame with both fighters is Melee's -123, where the agent
   resets. After that the frame follows P+'s game frame counter, so a missed frame shows as a gap.
-- **The AI's fighter:** Falco, Fox or Marth (`--character`, random by default).
-  - These three had their CSS id and ftKind checked live: CSS 0x13 / 0x07 / 0x11, ftKind 0x13 /
-    0x06 / 0x11.
+- **The AI's fighter:** `--character`, random by default. Section 7 has the 11 and their ids.
   - Another fighter on the AI's port stands still for the match, with a log line.
   - So does the AI when the other port's P+ fighter has no Melee stand-in.
 - **What `slippi_db.parse_libmelee` reads, and where it comes from:**
@@ -381,26 +375,23 @@ v0.2.44 (session 1 had v0.2.42), still P+ v3.2.1 on an NTSC-U Rev 2 disc.
     placed, `under` the character), so the AI is not picked again.
 - **Boot from v0.2.44:**
   - Its card opens Brawl Online's Online menu (`muMenuMa`), not the character select.
-  - `pplus_menu.to_css` goes B (main menu), up (Versus), A, then A (Fight!). It doesn't read the
-    cursors; it retries once through the title screen.
+  - `pplus_menu.to_css` goes from there to the character select, reading the cursor (section 9).
   - Then the player's port is handed back (`pad_clear`).
   - A loaded machine can stall the boot for over 2 s, so the menus now wait up to 10 s for a frame.
 
 **Fields checked live**
 
 - **Total jumps** is `[[[fighter+0x60]+0xD0]+0x3B0]`.
-  - In P+'s Grab.asm, r21 is the module accesser (`fighter+0x60`), not the fighter. Session 2's
-    `[fighter+0xD0]+0x3B0` read a pointer.
-  - It reads 2 for Marth, Falco and Fox.
+  - In P+'s Grab.asm, r21 is the module accesser (`fighter+0x60`), not the fighter.
+  - It reads 2 for Marth, Falco and Fox; section 7 has every fighter's.
   - It is now in `pplus_state` (`total_jumps`), and `melee_player`'s `jumps_left` uses it.
-  - No change to `melee_player` itself. Multi-jumpers (Jigglypuff) are not checked.
+  - No change to `melee_player` itself.
 - **The ledge:** situation 1 is the ledge, seen live for both fighters on Battlefield and FD.
   - Status 0x74 (catch) maps to Melee's CLIFF_CATCH and 0x75 (wait) to CLIFF_WAIT.
   - Jumps used goes back to 0 on the ledge, so jumps left is the total, as in Melee.
   - The AI left the ledge only by dropping, 15 times: stick down, often with a jump, 9 to 19
     frames after the catch (Marth once hung for 351 frames).
-  - Climbing, rolling, attacking and jumping from the ledge never came up, so their statuses'
-    mappings are not checked live.
+  - Climbing, rolling, attacking and jumping from the ledge never came up here (section 6 did them).
 - **Facing:** P+'s facing is +1 to the right, as in Melee (stick right: +1).
 - **Unmapped statuses:** none in about 36,000 frames of Falco, Fox and Marth against Fox and Falco.
 
@@ -446,8 +437,7 @@ The owner has not played it yet. Everything here is from the smoke check, where 
   - It has never faced a P1 who fights back: lasers, shine and other projectiles are invisible
     to it, and P+'s physics are close to Melee's but not the same.
 - **Input delay:** a `pad_set` made after frame F's datagram shows in frame F+2, one frame later
-  than in Melee. `SlippiBrain` still assumes no console delay, so the AI acts a frame later than
-  medium-v2 expects. Not changed.
+  than in Melee. `SlippiBrain` is told so (`pplus_agent.CONSOLE_DELAY`, since 2026-12-14).
 
 **Windows** (nothing built; the owner put it off on 2026-12-11)
 
@@ -485,14 +475,15 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
 
 **Entry points**
 
-- **`play.py --game pplus [--character falco|fox|marth|random]`:**
+- **`play.py --game pplus [--character falco|fox|...|random]`:**
   - It sets up slippi-env and medium-v2 as for Melee, then runs `pplus_agent.py`.
   - Ctrl+C or the launcher's Quit stops the agent, which closes Dolphin.
   - No Melee disc is needed: P+'s disc is Brawl Online's.
   - Linux only: on Windows it fails and says why.
 - **The launcher:**
   - A "Play" box: Melee or Project+, and the AI's P+ fighter (not shown on Windows).
-  - Project+ greys out the AI choice and Gomihyu, needs no Melee disc, and shows P+'s status lines.
+  - Project+ greys out the AI choice (Gomihyu works: section 5), needs no Melee disc, and shows P+'s
+    status lines.
   - Melee's play.py arguments are unchanged (tests).
 
 **Still open**
@@ -501,19 +492,12 @@ Dolphin builds MemoryWatcher on Linux and macOS only. The options:
   Linux. How it plays against someone who attacks is unknown.
 - **Windows:** the external memory reader above is recommended and not built: the owner said
   "not now" (2026-12-11). P+ play stays Linux only.
-- **The extra frame of input delay.** Telling `SlippiBrain` about it would change
-  `slippi_agent.py`, which this session kept as it is.
 - **Not read from P+:** items, projectiles and Nana (Ice Climbers).
-- **Fighters:** only Falco, Fox and Marth have their CSS ids checked. medium-v2's other
-  characters need theirs read before they can be offered.
-- **Total jumps** is checked for two-jump fighters only.
-- **Stages:** only those `stage_transform` measured are mapped; other stages are read as
+- **Stages:** only those `stage_transform` measured are mapped (section 8); other stages are read as
   Battlefield.
-- **The menus:** `to_css` drives Brawl Online 0.2.44's Online menu without reading its cursors.
-  A Brawl Online update that changes that menu breaks it; the smoke check shows it at once.
-- **No restart:** an agent crash closes Dolphin. Unlike Melee's `play.py`, nothing restarts the AI
-  mid-session.
-- **Ledge options:** climbing, rolling, attacking and jumping from the ledge are not checked live.
+
+Closed since: the extra frame of delay, more fighters and their total jumps (section 7), the ledge
+options (6), the menus (9), and a crashed AI restarts in place, up to 5 times a match (`MAX_RESTARTS`).
 
 ### 4. Fine-tune and Gomi's Falco
 
@@ -533,12 +517,9 @@ unchanged.
   (`fields()`: a Locations chain reads a pointer at every step, an FTSP block's chain at every step
   but its last). That folds `brep_read.FIELDS`'s `shortcut:` offsets into what `pplus_state`
   documents: on the real layout the two agree on all ten shared fields (a test holds them together).
-  For `pplus_state.py`'s docstring at merge (I didn't edit it): situation 1 (ledge) is seen in the
-  replays and 5 around KOs; FTSP names module +0x1C collisionAttack and +0x20 collisionHit, where
-  `pplus_state` calls +0x1C the collision hit module.
-- **Not in the blocks:** jumps used and the shield (behind instance work pointers) and the hit
-  status (+0x6A0, past the 128 bytes kept). Checked by searching every word of every block for a
-  shield-like float and a jumps-like int: none.
+- **Not in the blocks:** jumps used and the shield (behind instance work pointers). Checked by
+  searching every word of every block for a shield-like float and a jumps-like int: none. The hit
+  status is there (section 6).
 - **Players:** `pplus_tables.melee_player()` per frame, nothing else. Frame alignment: FRMS frame i's
   pad and FTRM frame i's state pair like slippi's pre and post frames (an X or Y press shows jump squat
   in the same frame's block 180 times of 184, an A from Wait changes the status in the same frame 57
@@ -550,28 +531,16 @@ unchanged.
   (`controller.melee`) last, so a full diagonal is Melee's 56, 56. Triggers: under 45 is 0 (P+
   doesn't shield there), else min(raw, 140), the shoulder is the larger / 140. Buttons: the same bits
   as Melee's.
-- **Neutral, as live:** no items, Randall at 0, Fountain's platforms at 0, no Nana. Session 3 decides
-  what live play sends; this dataset uses zeros, to be aligned at merge if session 3 differs.
+- **Neutral, as live:** no items, Fountain's platforms at 0, no Nana. Randall: section 5.
 - **Characters:** a game with an ftKind not in `pplus_tables.CHARACTERS` is left out (none here). The
   row also keeps `pplus.playable` per side (`pplus_tables.playable`).
 
 **Shield and jumps used: derived from the status sequence** (`derive()`), not from playback.
 Playback in Brawl Online's Dolphin would mean about 5 hours of real-time replay for 1.1 M frames,
 plus driving its replay player from the harness, which its docs don't cover; the derived values
-are features the network sees, not targets it learns. The rules, Melee's where P+'s aren't known:
-
-- **Shield:** 60 at start and after a KO (Dead, Standby, Rebirth); −0.27 a frame in Guard_On, Guard
-  and Guard_Damage (session 1's live drain); +0.07 otherwise (Melee's regeneration, not measured in
-  P+); 0 while broken, 30 after (Melee's, not measured). Hits on the shield cost only the drain:
-  their damage isn't in the replay. Lowest derived value 11.05; median of each fighter's lowest 48.1.
-- **Jumps used:** 0 on the ground; 1 on leaving it (a jump or a walk-off, Melee's
-  `ftCommon_8007D5D4`) and on the ledge (Melee's catch is an air state with the ground jump spent);
-  +1 on each Jump_Aerial or Fly start (Fly is Meta Knight's and Pit's further jumps here) or restart;
-  all once in Fall_Special. Total jumps: 2, except Meta Knight and Pit at 3, the most seen in one
-  airtime (a lower bound: the live link reads the real total). Shares: jumps left 0 9.8%, 1 33.0%,
-  2 56.7%, 3 0.5%.
-- **Intangible:** Rebirth, Cliff_Catch, and the dodges' Melee frames (spot dodge 2-15, rolls 4-19,
-  air dodge 4-29; P+'s motion frame is 0 on a status's first frame). 5.3% of frames.
+are features the network sees, not targets it learns. This session's rules were Melee's where P+'s
+weren't known; the rules now are P+'s own, traced live: the shield and jumps in section 6, the total
+jumps in section 7. Intangibility is read from the replays, not derived.
 
 **Fine-tune** (`pplus_train.py`, a thin layer over `gomi_train.py`):
 
@@ -617,20 +586,8 @@ slippi-env/bin/python pplus_train.py            # the P+ base: gomi/pplus/model
 slippi-env/bin/python pplus_train.py --falco    # then Gomi's Falco for P+: gomi/falco-pplus/model
 ```
 
-**For session 3 and the merge:**
-
-- Live play should send what the dataset assumes, or the dataset changes to match: items, Randall,
-  Fountain's platforms and Nana at zero; the shield, jumps used and intangibility read live (the
-  dataset's derivation stands in for them). Total jumps: live reads `[fighter+0xD0]+0x3B0`, the dataset
-  uses 2 (3 for Meta Knight and Pit).
-- `pplus_agent.py` can play `gomi/pplus/model` in place of medium-v2, and Gomi's persona
-  `gomi/falco-pplus/model`; wiring both in is after merge.
-
 **Still unknown:**
 
-- The derived values against live ones: P+'s shield regeneration and post-break value, Jump_Count
-  after a ledge catch, a walk-off and a hit, the dodges' intangible frames. A live check reading
-  `jumps_used`, `shield` and `hit_status` beside `derive()` on the same frames would settle them.
 - The full runs' held-out error, and whether the P+ Falco plays like the owner.
 - Windows: training works there as `gomi_train` does; live P+ state doesn't yet (MemoryWatcher).
 
@@ -651,16 +608,8 @@ Done 2026-12-11, on main, so live play and the training data agree.
   | Intangible, frames that agree | 94.5%, 99.6% | 100%, 100% |
   | Shield, mean (max) off on the AI | 1.19 (7.0) | 0.64 (4.2) |
 
-  The fixes:
-  - The shield drains 0.28 a frame while guarding, not 0.27. Melee's regeneration (+0.07 a
-    frame) is P+'s too.
-  - Jumps used reads 0 on the ledge (situation 1) and while dead (5).
-  - The intangible frames:
-    - dead, rebirth and standby (live hit status 3);
-    - Down_Stand (0x51) and Cliff_Attack (0x76) frames 1-22, measured on one motion each.
-
-  What's left: Fox's up-B (0x114) uses up his jumps live from its first frame, but `derive()` only
-  from Fall_Special. Hits on the shield aren't in the replays.
+  The fixes: the shield drains 0.28 a frame while guarding, not 0.27, and jumps used reads 0 on the
+  ledge (situation 1) and while dead (5). Section 6 has the full rules and closer numbers.
 - **The trained models in play:** `play.py --game pplus` uses, in order:
   1. `--slippi-model`;
   2. with `--gomi`, `gomi/falco-pplus/model` playing Falco;
@@ -829,9 +778,8 @@ In the Ice Climbers' match, no fighter `pplus_state` reads was Nana (0x10): thei
 - `derive()` against the live values, on the same status, situation and motion-frame sequence:
   jumps left agree on all 18,000 frames (20 fighters × 900). Each multi-jumper ran out of jumps
   3 to 7 times. So `derive()`'s counting is unchanged.
-- `pplus_dataset.TOTAL_JUMPS` now holds the live totals: Kirby and Jigglypuff 6 (2 before), Meta
-  Knight and Pit 4 (3 before), King Dedede 4 (2), Charizard 3 (2). Section 4's "2, except Meta Knight
-  and Pit at 3" is out of date: rebuilt data gives Meta Knight's and Pit's sides one more jump left.
+- `pplus_dataset.TOTAL_JUMPS` holds the live totals: Kirby and Jigglypuff 6, Meta Knight, Pit and King
+  Dedede 4, Charizard 3, everyone else 2.
 
 **Offered** (`pplus_agent.AI_CHARACTERS`, the CSS constants in `pplus_menu`, `play.py --character`,
 the launcher's P+ list): `falcon`, `luigi`, `peach`, `samus`, `sheik`, `puff`, `pikachu`, `yoshi`.

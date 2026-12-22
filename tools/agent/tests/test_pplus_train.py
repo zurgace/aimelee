@@ -15,10 +15,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from test_pplus_dataset import replay  # noqa: E402  (first: it skips both without numpy)
 import gomi_train as gt  # noqa: E402
 import pplus_dataset  # noqa: E402
 import pplus_train  # noqa: E402
-from test_pplus_dataset import replay  # noqa: E402
 
 
 def row(md5, playable, damage=(80.0, 80.0), ok=True):

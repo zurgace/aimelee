@@ -308,11 +308,35 @@ class CssCharsTest(unittest.TestCase):
             self.skipTest("a shell script stands in for the slippi-env python")
         with tempfile.TemporaryDirectory() as tmp:
             model = Path(tmp) / "m"
+            model.write_bytes(b"")
             model.with_name("m.probe.txt").write_text("model: m\ntype: rl\nload: 1 s\n")
             fake = Path(tmp) / "python"
             fake.write_text("#!/bin/sh\necho 'ckinds: 2'\n")
             fake.chmod(0o755)
             self.assertEqual(self.play.probe_slippi(fake, model), [2])
+
+    def test_a_new_model_is_timed_again_and_old_timings_stay_quiet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model, probed = Path(tmp) / "m", Path(tmp) / "m.probe.txt"
+            model.write_bytes(b"")
+            result = mock.Mock(returncode=0, stdout="type: rl\nckinds: 2\nload: 1 s; p99 9 ms\n")
+            out = io.StringIO()
+            with mock.patch.object(self.play.subprocess, "run", return_value=result) as run, \
+                    contextlib.redirect_stdout(out):
+                self.play.probe_slippi("python", model)
+                self.play.probe_slippi("python", model)
+                self.assertEqual(run.call_count, 1, "kept")
+                self.assertEqual(out.getvalue().count("load:"), 1, "said when timed, not on later starts")
+                self.assertEqual(out.getvalue().count("type:"), 2, "the launcher's line, every start")
+                os.utime(probed, (1, 1))       # older than the model: another one is there now
+                self.play.probe_slippi("python", model)
+                self.assertEqual(run.call_count, 2)
+
+    def test_quick_seats_a_character_the_ai_plays(self):
+        def quick(**kw):
+            return self.play.quick_env(argparse.Namespace(**{"gomi": True, "port": 2, "opponent": None, **kw}))
+        self.assertEqual(quick(), {"MELEE_BOOT_SCENE": "vs", "MELEE_DEBUG_VS_CHARS": f"{0x14},{0x14}"})
+        self.assertEqual(quick(opponent="fox", port=1)["MELEE_DEBUG_VS_CHARS"], f"{0x14},{0x02}")
 
 
 if __name__ == "__main__":

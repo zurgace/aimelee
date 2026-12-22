@@ -17,7 +17,6 @@ NO_CHAR = 0x28                 # no character under the hand
 CSS_HUMAN = 1
 HAND_OVER_GRID = 7             # hand target: over the grid, holding its token
 HAND_EMPTY_OVER_GRID = 2       # over the grid, its token placed (3 over that token, 5 READY TO FIGHT)
-SSS_TAKEN = 11                 # sss.taken once a stage is chosen
 # The SSS's page button (sss.item 53, under the grid on the right): each A shows the next page,
 # 0 -> 1 -> 2 -> 0. The SSS opens on page 0 every visit; no watched value says which page shows.
 PAGE_ITEM, PAGE_BUTTON = 53, (9.5, -21.25)

@@ -58,8 +58,15 @@ class Stats:
         self.gaps_ms = []   # wall time between consecutive states in a fight
         self.steps = 0
         self.frames = 0
-        self.late_start = None
-        self.late_end = None
+        self.late = 0       # inputs that missed their tick
+
+    def add(self, other):
+        self.step_us += other.step_us
+        self.reply_us += other.reply_us
+        self.gaps_ms += other.gaps_ms
+        self.steps += other.steps
+        self.frames += other.frames
+        self.late += other.late
 
     @staticmethod
     def pct(xs, q):
@@ -80,7 +87,7 @@ class Stats:
             "tick_gap_ms_p50": self.pct(self.gaps_ms, 0.5),
             "tick_gap_ms_p99": self.pct(self.gaps_ms, 0.99),
             "tick_gaps_over_25ms": sum(1 for g in self.gaps_ms if g > 25.0),
-            "late_inputs": (self.late_end - self.late_start) if self.late_start is not None else 0,
+            "late_inputs": self.late,
         }
 
 
@@ -107,7 +114,8 @@ class Runner:
             self.name = "roster"
         else:
             self.use(args.weights, args.char)
-        self.stats = Stats()
+        self.stats = Stats()     # this match
+        self.session = Stats()   # the matches before it
         self.gomi = None
         self.gomi_match = False
         if getattr(args, "gomi", False):
@@ -205,7 +213,9 @@ class Runner:
         self.pad = bridge.Pad.neutral()
         self.lag = collections.deque([bridge.Pad.neutral()] * self.args.frame_lag)
         self.opp_port = None
-        self.stats.late_start = st.late_inputs
+        self.session.add(self.stats)
+        self.stats = Stats()
+        self.late_before = st.late_inputs
         self.log(f"match start on {names.STAGE_KIND.get(st.stage, st.stage)}, agent on P{port + 1}")
 
     def check_matchup(self, st, port):
@@ -336,7 +346,7 @@ class Runner:
             if last_t is not None and self.frames_in_match > WARMUP_FRAMES:
                 self.stats.gaps_ms.append((t_recv - last_t) * 1e3)
             last_t = t_recv
-            self.stats.late_end = st.late_inputs
+            self.stats.late = st.late_inputs - self.late_before
             if self.args.progress and self.frames_in_match >= progress_at:
                 progress_at = self.frames_in_match + self.args.progress
                 me = st.fighters[port]
@@ -359,8 +369,11 @@ class Runner:
 
     def write_stats(self):
         if self.args.stats_json:
+            session = Stats()
+            session.add(self.session)
+            session.add(self.stats)
             with open(self.args.stats_json, "w") as f:
-                json.dump(self.stats.summary(), f, indent=1)
+                json.dump(session.summary(), f, indent=1)
 
     def close(self):
         if self.gomi is not None:

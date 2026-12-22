@@ -69,8 +69,6 @@ class OptionsTest(unittest.TestCase):
         self.assertEqual((opts["game"], opts["pplus_character"]), ("melee", "random"))
         opts = launcher.load_options({"launcher": {"game": "pplus"}}, environ={}, windows=True)
         self.assertEqual(opts["game"], "melee", "Windows can't run it, and its choice is hidden there")
-        import play
-        self.assertEqual({v for v, _ in launcher.PPLUS_CHARACTERS}, set(play.PPLUS_CHARACTERS))
 
     def test_missing_disc_and_bad_brain(self):
         opts = launcher.load_options({"disc": "/nonexistent.iso", "launcher": {"brain": "x"}}, environ={})
@@ -428,14 +426,18 @@ TRAIN_RUN = textwrap.dedent("""
     import sys
     from pathlib import Path
     sys.path.insert(0, sys.argv[1])
-    tmp, stop = Path(sys.argv[2]), sys.argv[3] == "stop"
+    tmp, mode = Path(sys.argv[2]), sys.argv[3]
     import os
     os.environ["GOMI_DIR"] = str(tmp / "gomi")
     import play, launcher, gomi_train
     play.SETTINGS = tmp / "settings.json"
     play.ensure_slippi_env = lambda: sys.executable
     gomi_train.find_base = lambda gomi, explicit=None: tmp / "base"
-    launcher.train_command = lambda python, replays, gomi: [python, "-u", str(tmp / "fake_train.py")]
+    def train_command(python, replays, gomi):
+        if mode == "early":                  # Pause pressed as the trainer is being started
+            l.train_stop.set()
+        return [python, "-u", str(tmp / "fake_train.py")]
+    launcher.train_command = train_command
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, ttk
     l = launcher.Launcher(tk, ttk, filedialog, messagebox, scrolledtext)
@@ -455,8 +457,9 @@ TRAIN_RUN = textwrap.dedent("""
         l.root.after(100, l.root.destroy)
     messagebox.showinfo = info
     l.root.after(200, l.train)
-    if stop:
+    if mode == "stop":
         l.root.after(2500, l.train)          # pressed again: Pause training
+    if mode != "run":
         over = l.training_over
         def paused(text, paused=False):
             print("PAUSING", l.train_button.cget("text"), str(l.train_button.cget("state")), flush=True)
@@ -500,16 +503,16 @@ FAKE_TRAIN = textwrap.dedent("""
 @unittest.skipIf(importlib.util.find_spec("tkinter") is None or not shutil.which("xvfb-run"),
                  "needs tkinter and xvfb-run")
 class WindowTest(unittest.TestCase):
-    def train(self, stop):
+    def train(self, mode):
         with tempfile.TemporaryDirectory() as tmp:
-            script = FAKE_TRAIN.replace("PAUSABLE", "True" if stop else "False")
+            script = FAKE_TRAIN.replace("PAUSABLE", str(mode != "run"))
             (Path(tmp) / "fake_train.py").write_text(script)
-            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", TRAIN_RUN, str(AGENT), tmp,
-                                "stop" if stop else "run"], capture_output=True, text=True, timeout=60)
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", TRAIN_RUN, str(AGENT), tmp, mode],
+                               capture_output=True, text=True, timeout=60)
             return r
 
     def test_train_button(self):
-        r = self.train(stop=False)
+        r = self.train("run")
         self.assertIn("LABEL Training: before: 18.61 error on your held-out games, running 0:0", r.stdout,
                       r.stderr[-2000:])
         self.assertRegex(r.stdout, r"BAR 1 indeterminate \d+ TITLE AI-Melee: training Gomi's Falco\n",
@@ -525,12 +528,16 @@ class WindowTest(unittest.TestCase):
         self.assertIn("AFTER 0 AI-Melee", r.stdout, "the bar is gone and the title back")
 
     def test_pause_then_resume(self):
-        r = self.train(stop=True)
+        r = self.train("stop")
         self.assertIn("LABEL Pausing at 33%: saving where it is, running 0:0", r.stdout, r.stderr[-2000:])
         self.assertIn("PAUSING Pausing... disabled", r.stdout, "pressed once: it's saving")
         self.assertIn("OVER True paused at step 101/300 (34%); train again to pick up from here | Resume training | "
                       "paused at 34% (step 101/300), about 10 min left: Resume training picks up there", r.stdout)
         self.assertNotIn("INFO", r.stdout, "pausing isn't news: no message box")
+
+    def test_a_pause_as_the_trainer_starts_is_kept(self):
+        r = self.train("early")
+        self.assertIn("OVER True paused at step 101/300", r.stdout, r.stderr[-2000:])
 
     def test_play_shows_status_then_returns_to_options(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -544,6 +551,19 @@ class WindowTest(unittest.TestCase):
             self.assertIn("AI ready: pick your characters and play", r.stdout, r.stderr[-2000:])
             self.assertIn("OPTIONS_BACK 1", r.stdout)
             self.assertIn("model ready", (Path(tmp) / "ai-melee.log").read_text())
+
+    def test_gomis_trained_falco_is_ready_once_it_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "GALE01.iso").write_bytes(b"")
+            (Path(tmp) / "settings.json").write_text(json.dumps({"launcher": {"gomi": True}}))
+            (Path(tmp) / "fake_play.py").write_text(
+                "print('play: her Falco is the network trained on Uni\\'s replays (17 games); she watches it play')\n"
+                "print('[    1.950] agent: client connected (#1)')\n"
+                "print('slippi: Gomihyu\\'s Falco ready (warm-up 3.0 s)')\n")
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", WINDOW_RUN, str(AGENT), tmp],
+                               capture_output=True, text=True, timeout=60)
+            self.assertRegex(r.stdout, "Loading the AI model.*AI ready: pick your characters", r.stderr[-2000:])
+            self.assertEqual(r.stdout.count("AI ready"), 1, "not before her network has loaded")
 
     def test_ai_ready_when_the_2017_agents_step_in(self):
         """Without slippi-ai there is no "model ready" line: agent.py connecting means ready."""
