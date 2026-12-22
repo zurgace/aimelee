@@ -70,7 +70,8 @@ Options:
                      off): she picks the game plan, and learns after each
                      match (gomi_brain.py; tools/agent/gomi/ keeps her lessons)
   --quick            skip the menus: boot straight into a Falcon match (or
-                     --agent's matchup): debug VS, both ports human
+                     --agent's matchup; Falco with --gomi): debug VS, both
+                     ports human
   --record FILE      record every state the agent sees (dump_state format;
                      verify_model.py --record replays it through Phillip)
   --tcp              use loopback TCP instead of a Unix socket (always on
@@ -365,10 +366,12 @@ def ensure_slippi_model(explicit):
 
 
 def probe_slippi(python, model):
-    """Time the model once on this machine; the result is kept beside it.
+    """Time the model once on this machine; the result is kept beside it, until the model changes.
     Returns the CKinds the model plays, or None when it cannot run."""
     out = model.with_name(model.name + ".probe.txt")
-    if not out.exists() or "\nckinds:" not in out.read_text():  # older probes lack the CKinds
+    timed = (not out.exists() or out.stat().st_mtime < model.stat().st_mtime
+             or "\nckinds:" not in out.read_text())  # older probes lack the CKinds
+    if timed:
         print(f"play: timing {model.name} on this machine (once) ...", flush=True)
         r = subprocess.run([str(python), str(HERE / "slippi_agent.py"), "--probe", str(model),
                             "--async-inference"], capture_output=True, text=True)
@@ -378,7 +381,7 @@ def probe_slippi(python, model):
         out.write_text(r.stdout)
     ckinds = []
     for line in out.read_text().splitlines():
-        if line.startswith(("type:", "load:")):
+        if line.startswith("type:") or timed and line.startswith("load:"):  # an old timing isn't today's
             print(f"play: slippi-ai {line}", flush=True)
         elif line.startswith("ckinds:"):
             ckinds = [int(c) for c in line.split(":", 1)[1].split(",") if c.strip()]
@@ -475,6 +478,22 @@ def play_pplus(args):
     return proc.wait()
 
 
+def quick_env(args):
+    """--quick: the game's variables for a debug match with a character the AI plays on its port."""
+    if args.port > 2:
+        fail("--quick seats ports 1 and 2 only; use --port 1 or 2")
+    params = {"char": "falco"} if args.gomi else agent_params(args.phillip, args.agent or "FalconFalconBF")
+    me = phillip_obs.CKIND_BY_PHILLIP_NAME.get(params.get("char"), 0)
+    them = phillip_obs.CKIND_BY_PHILLIP_NAME.get(args.opponent or params.get("char"), me)
+    chars = [them, them]
+    chars[args.port - 1] = me
+    env = dict(MELEE_BOOT_SCENE="vs", MELEE_DEBUG_VS_CHARS=f"{chars[0]},{chars[1]}")
+    stage = phillip_obs.STKIND_BY_PHILLIP_NAME.get(params.get("stage", "final_destination"))
+    if stage is not None and stage != 0x20:  # the debug match is on Final Destination already
+        env["MELEE_DEBUG_VS_STAGE"] = str(stage)
+    return env
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--game", choices=["melee", "pplus"], default="melee",
@@ -525,7 +544,7 @@ def main():
     melee = find_melee(args.melee)
     if args.gomi and args.agent is not None:
         fail("--gomi takes over P2 by itself: leave out --agent")
-    if not args.gomi or args.quick:  # Gomihyu alone needs no Phillip
+    if not args.gomi:  # Gomihyu alone needs no Phillip
         args.phillip = find_phillip(args.phillip, args.agent or "FalconFalconBF", download=True)
     disc = find_disc(args.iso, settings)
     python = sys.executable
@@ -591,17 +610,7 @@ def main():
     if args.p2_pick == "on" and ai_chars:
         env["MELEE_AGENT_CSS_CHARS"] = ai_chars
     if args.quick:
-        if args.port > 2:
-            fail("--quick seats ports 1 and 2 only; use --port 1 or 2")
-        params = agent_params(args.phillip, args.agent or "FalconFalconBF")
-        me = phillip_obs.CKIND_BY_PHILLIP_NAME.get(params.get("char"), 0)
-        them = phillip_obs.CKIND_BY_PHILLIP_NAME.get(args.opponent or params.get("char"), me)
-        chars = [them, them]
-        chars[args.port - 1] = me
-        env.update(MELEE_BOOT_SCENE="vs", MELEE_DEBUG_VS_CHARS=f"{chars[0]},{chars[1]}")
-        stage = phillip_obs.STKIND_BY_PHILLIP_NAME.get(params.get("stage", "final_destination"))
-        if stage is not None and stage != 0x20:  # the debug match is on Final Destination already
-            env["MELEE_DEBUG_VS_STAGE"] = str(stage)
+        env.update(quick_env(args))
 
     who = "Gomihyu" if args.gomi else args.agent or "Phillip's agents"
     print(f"play: {melee} with {who} on P{args.port}; disc {disc}", flush=True)
