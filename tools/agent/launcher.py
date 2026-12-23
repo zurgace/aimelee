@@ -70,7 +70,7 @@ DEFAULTS = {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": Fals
 def load_options(settings, environ=os.environ, windows=WINDOWS):
     """The launcher's choices from settings.json, plus the disc: the one
     remembered there, else $MELEE_DISC (a desktop launch does not see a
-    shell's variables, so it is remembered from then on)."""
+    shell's variables, so it is remembered from then on), else Slippi Launcher's."""
     opts = dict(DEFAULTS)
     opts.update({k: v for k, v in settings.get("launcher", {}).items() if k in DEFAULTS})
     for key, choices in (("brain", BRAINS), ("game", GAMES), ("pplus_character", PPLUS_CHARACTERS)):
@@ -78,8 +78,8 @@ def load_options(settings, environ=os.environ, windows=WINDOWS):
             opts[key] = DEFAULTS[key]
     if windows:  # no Project+ there: Windows builds of Dolphin lack MemoryWatcher (PPLUS.md)
         opts["game"] = "melee"
-    disc = settings.get("disc") or environ.get("MELEE_DISC")
-    opts["disc"] = disc if disc and Path(disc).is_file() else None
+    discs = (settings.get("disc"), environ.get("MELEE_DISC"), play.slippi_disc(environ, windows))
+    opts["disc"] = next((d for d in discs if d and Path(d).is_file()), None)
     replays = settings.get("gomi_replays")
     opts["replays"] = replays if replays and Path(replays).exists() else None
     return opts
@@ -109,6 +109,15 @@ def play_args(opts):
     return args
 
 
+def gomi_text(pplus, can_play):
+    """The Gomihyu checkbox's text: who she plays in the chosen game, or why she can't."""
+    if not pplus:
+        return "Gomihyu takes over P2, as Mario, Fox or Falco (needs Ollama with gemma4:e4b)"
+    if can_play:
+        return "Gomihyu takes over P2, as Falco (her network trained on your P+ replays)"
+    return "Gomihyu can't play Project+ yet: her P+ Falco isn't trained. The newer Phillip plays"
+
+
 _STAMP = re.compile(r"^\[\s*[\d.]+\]\s*")  # the game's own log lines carry a timestamp
 
 
@@ -122,6 +131,8 @@ def status_for(line, brain="auto"):
         ("play: setting up the newer Phillip", "setup",
          "Setting up the newer Phillip (first time only: several minutes, about 2.5 GB)..."),
         ("play: downloading slippi-ai", "setup", "Downloading the newer Phillip's model (first time only)..."),
+        ("play: Gomi's P+ Falco isn't trained yet", "gomi",
+         "Gomihyu can't play Project+ yet (her P+ Falco isn't trained), so the newer Phillip plays"),
         ("play: timing", "setup", "Timing the model on this computer (first time only)..."),
         ("play: slippi-ai is not available", "model",
          "The newer Phillip couldn't be set up, so the 2017 agents play (Show log says why)"),
@@ -133,12 +144,14 @@ def status_for(line, brain="auto"):
     for prefix, slot, text in rules:
         if line.startswith(prefix):
             return slot, text
+    gomi = brain == "pplus-gomi"
     m = re.match(r"pplus: model (\S+) ready .*; the AI plays (\w+) on P(\d)", line)
     if m:
-        return "model", f"The newer Phillip ({m.group(1)}) plays {m.group(2)} on P{m.group(3)}"
+        who = "Gomihyu" if gomi else f"The newer Phillip ({m.group(1)})"
+        return "model", f"{who} plays {m.group(2)} on P{m.group(3)}"
     m = re.match(r"pplus: the AI now plays (\w+) on P(\d)", line)
     if m:
-        return "model", f"The newer Phillip plays {m.group(1)} on P{m.group(2)}"
+        return "model", f"{'Gomihyu' if gomi else 'The newer Phillip'} plays {m.group(1)} on P{m.group(2)}"
     if line.startswith("pplus: run folder"):
         return "game", "Project+ is starting in Brawl Online's Dolphin. Close its window to stop."
     if line.startswith("pplus: AI ready"):
@@ -146,7 +159,8 @@ def status_for(line, brain="auto"):
                       "press A on its token, then on another fighter")
     m = re.match(r"pplus: (\w[\w .]*): slippi-ai plays (P\d) vs (.+)$", line)
     if m:
-        return "match", f"This match: the newer Phillip plays {m.group(1)} ({m.group(2)}) vs {m.group(3)}"
+        who = "Gomihyu" if gomi else "the newer Phillip"
+        return "match", f"This match: {who} plays {m.group(1)} ({m.group(2)}) vs {m.group(3)}"
     m = re.match(r"pplus: match over: (.+?); ", line)
     if m:
         return "result", "Last match: " + m.group(1)
@@ -613,9 +627,7 @@ class Launcher:
         for button in self.brain_buttons:
             button.pack(anchor="w")
         self.gomi = tk.BooleanVar(value=self.opts["gomi"])
-        self.gomi_button = ttk.Checkbutton(
-            ai, text="Gomihyu takes over P2, as Mario, Fox or Falco (needs Ollama with gemma4:e4b)",
-            variable=self.gomi, command=self.gomi_changed)
+        self.gomi_button = ttk.Checkbutton(ai, variable=self.gomi, command=self.gomi_changed)
         self.gomi_button.pack(anchor="w", pady=(6, 0))
         replays = ttk.Frame(ai)
         replays.pack(fill="x", pady=(4, 0))
@@ -691,15 +703,20 @@ class Launcher:
     # ---- options ---------------------------------------------------------
 
     def gomi_changed(self):
-        """With Gomihyu on, the other AIs are off: their choice doesn't apply."""
-        state = "disabled" if self.gomi.get() or self.game.get() == "pplus" else "!disabled"
+        """With Gomihyu on, the other AIs are off: their choice doesn't apply. The checkbox says what she
+        plays in the chosen game, and is off in Project+ until her P+ Falco is trained."""
+        pplus = self.game.get() == "pplus"
+        can_play = not pplus or play.pplus_falco() is not None
+        gomi = self.gomi.get() and can_play
+        self.gomi_button.configure(text=gomi_text(pplus, can_play))
+        self.gomi_button.state(["!disabled" if can_play else "disabled"])
         for button in self.brain_buttons:
-            button.state([state])
-        self.pplus_box.state(["!disabled" if self.game.get() == "pplus" and not self.gomi.get() else "disabled"])
+            button.state(["disabled" if gomi or pplus else "!disabled"])
+        self.pplus_box.state(["!disabled" if pplus and not gomi else "disabled"])
 
     def game_changed(self):
-        """Project+ is the newer Phillip's, or Gomi's Falco network, on Brawl Online's disc: Melee's
-        other choices don't apply, and Gomi plays Falco there."""
+        """Project+ is the newer Phillip's, or Gomi's P+ Falco network once trained, on Brawl Online's
+        disc: Melee's other choices don't apply."""
         self.gomi_changed()
 
     def offer_tidy_up(self):
@@ -743,6 +760,7 @@ class Launcher:
         if path and Path(path).is_file():
             self.opts["disc"] = path
             self.show_disc()
+            self.show_tmce()  # a TM-CE image beside it is found by itself
             self.save()
         return bool(self.opts.get("disc"))
 
@@ -750,7 +768,7 @@ class Launcher:
 
     def show_tmce(self):
         tm = self.settings.get("tmce", {})
-        iso = tmce.find_iso(tm)
+        iso = tmce.find_iso(tm, self.opts.get("disc"))
         if self.tmce_pending:
             text = f"{Path(self.tmce_pending[1]).name} (patched when you press Training Mode)"
         elif iso is not None:
@@ -827,7 +845,7 @@ class Launcher:
             args += ["--dolphin", dolphin]
         if self.tmce_pending:
             args += self.tmce_pending
-        elif tmce.find_iso(tm) is None:
+        elif tmce.find_iso(tm, self.opts.get("disc")) is None:
             path = self.ask_tmce_file()
             picked = self.tmce_file_args(path) if path else None
             if picked is None:
@@ -1094,6 +1112,8 @@ class Launcher:
                 self.append(line)
                 if line.startswith("play: slippi-ai is not available"):
                     self.mode = "classic"      # agent.py alone: ready once it connects
+                elif line.startswith("play: Gomi plays Falco with the network trained on your P+"):
+                    self.mode = "pplus-gomi"
                 elif line.startswith("play: her Falco is the network"):
                     self.mode = "slippi"       # her network loads after it connects, as the newer Phillip's
                 st = status_for(line, self.mode)

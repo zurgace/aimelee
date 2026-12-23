@@ -71,10 +71,21 @@ class OptionsTest(unittest.TestCase):
         self.assertEqual(opts["game"], "melee", "Windows can't run it, and its choice is hidden there")
 
     def test_missing_disc_and_bad_brain(self):
-        opts = launcher.load_options({"disc": "/nonexistent.iso", "launcher": {"brain": "x"}}, environ={})
-        self.assertIsNone(opts["disc"])
-        self.assertEqual(opts["brain"], "auto")
-        self.assertNotIn("--iso", launcher.play_args(opts))
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"XDG_CONFIG_HOME": tmp, "APPDATA": tmp}      # no Slippi Launcher there yet
+            settings = {"disc": "/nonexistent.iso", "launcher": {"brain": "x"}}
+            opts = launcher.load_options(settings, environ=env)
+            self.assertIsNone(opts["disc"])
+            self.assertEqual(opts["brain"], "auto")
+            self.assertNotIn("--iso", launcher.play_args(opts))
+            disc = Path(tmp) / "ssbm.iso"
+            disc.write_bytes(b"")
+            slippi = Path(tmp) / "Slippi Launcher" / "Settings"
+            slippi.parent.mkdir()
+            for text, want in (("not json", None), ('{"settings": {"isoPath": null}}', None),
+                               (json.dumps({"settings": {"isoPath": str(disc)}}), str(disc))):
+                slippi.write_text(text)
+                self.assertEqual(launcher.load_options(settings, environ=env)["disc"], want, text)
 
 
 class StatusTest(unittest.TestCase):
@@ -152,6 +163,17 @@ class StatusTest(unittest.TestCase):
              ("match", "no AI plays P+ fighter 0x2c; P2 stands still this match")),
         ]:
             self.check(line, want, "pplus")
+        for line, want in [
+            ("pplus: model model ready (warm-up 2.2 s); the AI plays Falco on P2",
+             ("model", "Gomihyu plays Falco on P2")),
+            ("pplus: the AI now plays Falco on P2", ("model", "Gomihyu plays Falco on P2")),
+            ("pplus: Falco: slippi-ai plays P2 vs Fox on Final Destination",
+             ("match", "This match: Gomihyu plays Falco (P2) vs Fox on Final Destination")),
+        ]:
+            self.check(line, want, "pplus-gomi")
+        self.check("play: Gomi's P+ Falco isn't trained yet (pplus_train.py --falco): the newer Phillip plays",
+                   ("gomi", "Gomihyu can't play Project+ yet (her P+ Falco isn't trained), so the newer Phillip plays"),
+                   "pplus")
 
     def test_noise_is_ignored(self):
         for line in ("agent: roster: Fox, Falco", "[    3.0] agent: driving port 2 from tick 812",
@@ -422,6 +444,27 @@ WINDOW_RUN = textwrap.dedent("""
 """)
 
 
+GOMI_BOX = textwrap.dedent("""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, sys.argv[1])
+    tmp = Path(sys.argv[2])
+    import play, launcher
+    play.SETTINGS = tmp / "settings.json"
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext, ttk
+    l = launcher.Launcher(tk, ttk, filedialog, messagebox, scrolledtext)
+    def show():
+        off = {w: "off" if w.instate(["disabled"]) else "on" for w in (l.gomi_button, l.pplus_box)}
+        print(f"{l.game.get()} gomi={off[l.gomi_button]} fighter={off[l.pplus_box]} | {l.gomi_button.cget('text')}")
+    show()
+    l.game.set("melee"); l.game_changed(); show()
+    (tmp / "falco-pplus").mkdir(); (tmp / "falco-pplus" / "model").write_bytes(b"x")
+    l.game.set("pplus"); l.game_changed(); show()
+    l.root.destroy()
+""")
+
+
 TRAIN_RUN = textwrap.dedent("""
     import sys
     from pathlib import Path
@@ -576,6 +619,17 @@ class WindowTest(unittest.TestCase):
                                capture_output=True, text=True, timeout=60)
             self.assertIn("AI ready: pick your characters and play", r.stdout, r.stderr[-2000:])
 
+    def test_the_gomi_checkbox_says_whether_she_plays(self):
+        """In Project+ without her trained P+ Falco it is off and says so, and the fighter can be picked."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "settings.json").write_text(json.dumps({"launcher": {"game": "pplus", "gomi": True}}))
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", GOMI_BOX, str(AGENT), tmp],
+                               capture_output=True, text=True, timeout=60, env=dict(os.environ, GOMI_DIR=tmp))
+            self.assertEqual(r.stdout.splitlines(), [
+                f"pplus gomi=off fighter=on | {launcher.gomi_text(True, False)}",
+                f"melee gomi=on fighter=off | {launcher.gomi_text(False, True)}",
+                f"pplus gomi=on fighter=off | {launcher.gomi_text(True, True)}"], r.stderr[-2000:])
+
     def test_play_project_plus(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "settings.json").write_text(json.dumps({"launcher": {"game": "pplus"}}))
@@ -598,7 +652,8 @@ class WindowTest(unittest.TestCase):
         (Path(tmp) / "GALE01.iso").write_bytes(b"")
         (Path(tmp) / "fake_tmce.py").write_text(self.FAKE_TMCE)
         r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", WINDOW_RUN, str(AGENT), tmp, mode],
-                           capture_output=True, text=True, timeout=60)
+                           capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, XDG_CONFIG_HOME=tmp))     # not this machine's Slippi Dolphin
         return r
 
     def test_training_mode(self):

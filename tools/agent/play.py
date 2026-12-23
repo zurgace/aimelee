@@ -26,7 +26,8 @@ What it finds by itself:
                 inside the AI-Melee folder, else downloaded once from GitHub
                 into ai-melee/phillip (--phillip)
   your disc     --iso, else $MELEE_DISC, else the one picked last time, else
-                a file dialog asks (the choice is kept in settings.json)
+                Slippi Launcher's, else a file dialog asks (the choice is
+                kept in settings.json)
   slippi-ai     on first use: its own Python 3.12 environment (slippi-env/,
                 about 2.5 GB, from slippi-requirements.txt) and the medium-v2
                 model; the model is timed once (weights/slippi/*.probe.txt)
@@ -218,8 +219,18 @@ def pick_disc_dialog():
     return path or None
 
 
+def slippi_disc(environ=os.environ, windows=WINDOWS):
+    """The Melee disc picked in Slippi Launcher (its settings are only read), or None."""
+    config = environ.get("APPDATA") if windows else environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+    try:
+        path = Path(config) / "Slippi Launcher" / "Settings"
+        return json.loads(path.read_text(encoding="utf-8"))["settings"]["isoPath"]
+    except (OSError, ValueError, KeyError, TypeError):  # not installed, or no disc picked there
+        return None
+
+
 def find_disc(explicit, settings):
-    for src in (explicit, os.environ.get("MELEE_DISC"), settings.get("disc")):
+    for src in (explicit, os.environ.get("MELEE_DISC"), settings.get("disc"), slippi_disc()):
         if src and Path(src).is_file():
             return Path(src)
     print("play: which disc image? (a file dialog is open; it may be behind this window)", flush=True)
@@ -450,15 +461,21 @@ def pplus_command(python, model, character):
     return [str(python), "-u", str(HERE / "pplus_agent.py"), "--model", str(model), "--character", character]
 
 
+def pplus_falco(environ=os.environ):
+    """Gomi's Falco for Project+, trained on the user's P+ replays (pplus_train.py --falco), or None."""
+    path = Path(environ.get("GOMI_DIR") or HERE / "gomi") / "falco-pplus" / "model"
+    return path if path.is_file() else None
+
+
 def pplus_model(args, environ=os.environ):
     """(model, fighter) for Project+: --slippi-model if given; with --gomi, her Falco trained on the
     user's P+ replays (pplus_train.py --falco); else the P+ network trained on P+ replays
     (pplus_train.py); else medium-v2."""
     character = args.character or "random"
     if not args.slippi_model:
-        gomi = Path(environ.get("GOMI_DIR") or HERE / "gomi")
-        falco, base = gomi / "falco-pplus" / "model", gomi / "pplus" / "model"
-        if args.gomi and falco.is_file():
+        falco = pplus_falco(environ)
+        base = Path(environ.get("GOMI_DIR") or HERE / "gomi") / "pplus" / "model"
+        if args.gomi and falco:
             print("play: Gomi plays Falco with the network trained on your P+ replays", flush=True)
             return falco, "falco"
         if args.gomi:

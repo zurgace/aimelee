@@ -18,7 +18,8 @@ Launcher installs) yourself.
 What it finds by itself (and remembers in settings.json, "tmce"):
   Dolphin   dolphin-emu on PATH, the Dolphin flatpak, Dolphin in Program
             Files, or Slippi Launcher's Dolphin (--dolphin to point elsewhere)
-  TM-CE     the disc image picked or patched last time
+  TM-CE     the disc image picked or patched last time, else one in the
+            folder of your Melee disc
   your disc for --patch: --disc, else the one AI-Melee plays (settings.json)
 
 --patch needs xdelta3 (Arch/CachyOS: sudo pacman -S xdelta3); without it,
@@ -110,9 +111,22 @@ def find_dolphin(tmce, environ=os.environ, home=None, windows=WINDOWS, run=subpr
     return None
 
 
-def find_iso(tmce):
+def is_tmce(path):
+    """Whether a disc image is Training Mode's, by the game ID it starts with."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(6) == b"GTME01"
+    except OSError:
+        return False
+
+
+def find_iso(tmce, disc=None):
+    """TM-CE's disc image: the one picked or patched before, else the newest beside your Melee disc."""
     iso = tmce.get("iso")
-    return Path(iso) if iso and Path(iso).is_file() else None
+    if iso and Path(iso).is_file():
+        return Path(iso)
+    beside = Path(disc).parent.glob("*.iso") if disc else ()
+    return max(filter(is_tmce, beside), key=lambda p: p.stat().st_mtime, default=None)
 
 
 def is_patch(path):
@@ -208,7 +222,7 @@ def main(argv=None):
         disc = args.disc or play.find_disc(None, settings)
         tmce["iso"] = str(apply_patch(Path(args.patch), Path(disc)).resolve())
     play.save_settings(settings)
-    iso = find_iso(tmce)
+    iso = find_iso(tmce, settings.get("disc") or play.slippi_disc())
     if iso is None:
         fail(f"no TM-CE disc image yet: download TM-CE ({RELEASES}) and pass --patch <its .xdelta> "
              "or --iso <a patched TM-CE .iso>.")

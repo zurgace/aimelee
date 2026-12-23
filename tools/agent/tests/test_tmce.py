@@ -97,6 +97,9 @@ class RunTest(unittest.TestCase):
         patcher = mock.patch.object(play, "SETTINGS", self.tmp / "settings.json")
         patcher.start()
         self.addCleanup(patcher.stop)
+        env = mock.patch.dict(os.environ, XDG_CONFIG_HOME=str(self.tmp / "config"))  # not this machine's Slippi
+        env.start()
+        self.addCleanup(env.stop)
         self.args_file = self.tmp / "dolphin-args"
         self.dolphin = script(self.tmp / "dolphin", f'printf "%s\\n" "$@" > "{self.args_file}"\nexit 0\n')
         self.disc = self.tmp / "GALE01.iso"
@@ -132,6 +135,16 @@ class RunTest(unittest.TestCase):
         code, _ = self.main()                       # next time: nothing to say
         self.assertEqual(code, 0)
         self.assertTrue(self.args_file.exists())
+
+    def test_found_beside_your_disc(self):
+        """No picking: Slippi Launcher knows the Melee disc, and TM-CE's image is in the same folder."""
+        touch(self.tmp / "config" / "Slippi Launcher" / "Settings",
+              json.dumps({"settings": {"isoPath": str(self.disc)}}))
+        old, new = touch(self.tmp / "a.iso", "GTME01 old"), touch(self.tmp / "TM-CE.iso", "GTME01 new")
+        os.utime(old, (1, 1))
+        code, said = self.main("--dolphin", str(self.dolphin))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.args_file.read_text().splitlines(), ["-b", "-e", str(new)], "the newest one")
 
     def test_nothing_set_up_yet(self):
         code, said = self.main("--dolphin", str(self.dolphin))

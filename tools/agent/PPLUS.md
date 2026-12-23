@@ -616,7 +616,9 @@ Done 2026-12-11, on main, so live play and the training data agree.
   3. `gomi/pplus/model`;
   4. medium-v2.
 
-  The launcher's Gomi checkbox now works for Project+ and fixes the fighter to Falco. The
+  The launcher's Gomi checkbox works for Project+ once `gomi/falco-pplus/model` exists, and fixes the
+  fighter to Falco; before that it is greyed out and says why (since 2026-12-23), and the status lines
+  name Gomihyu or the newer Phillip, whichever plays. The
   launcher's window tests need `xvfb-run`, which this machine lacks, so they were skipped here.
 
 

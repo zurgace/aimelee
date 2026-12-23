@@ -47,7 +47,7 @@ Open a terminal (Konsole, Alacritty, foot, any of them), paste this line and pre
 curl -fsSL https://raw.githubusercontent.com/zurgace/aimelee/main/install.sh | sh
 ```
 
-That's all. It asks for no password and installs nothing system-wide: AI-Melee, with a Python of its own, goes into `~/.local/share/ai-melee`. It adds **AI-Melee** to your app menu (under Games) and your desktop, then opens it. Choose your disc with **Change...** and press **Play**.
+That's all. It asks for no password and installs nothing system-wide: AI-Melee, with a Python of its own, goes into `~/.local/share/ai-melee`. It adds **AI-Melee** to your app menu (under Games) and your desktop, then opens it. Choose your disc with **Change...** (if you use Slippi Launcher, its disc is already chosen) and press **Play**.
 
 - **What you need:** a 64-bit PC with a Linux from 2024 or newer (CachyOS, Arch, Fedora 40+, Ubuntu 24.04+, Linux Mint 22+ and the like), your graphics card's Vulkan driver (usually already there), an internet connection for the first run, and about 4 GB of disk space.
 - **First run only:** before the game opens, the launcher sets up the AIs and shows each step: it downloads Phillip and converts his 2017 agents, sets up the newer Phillip (about 2.5 GB, the longest step) and times its model on your computer once. Later starts take seconds.
@@ -76,7 +76,7 @@ Update with `git pull && ninja -C build`. `python3 tools/agent/play.py` plays fr
 2. **Extract it:** right-click the zip, choose **Extract All...**, and extract it somewhere you own, for example `C:\Games`. Not under `C:\Program Files`: the AI saves files next to itself.
 3. **Play:** open the extracted `AI-Melee` folder and double-click **`AI-Melee.exe`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway** (the build isn't code-signed).
    - **Add desktop shortcut** (bottom of the window) puts AI-Melee on your desktop and in the Start menu.
-   - Choose your disc with **Change...** and press **Play**.
+   - Choose your disc with **Change...** (if you use Slippi Launcher, its disc is already chosen) and press **Play**.
 
 Nothing else to install: Python comes inside the download. You need 64-bit Windows 10 or 11 with an up-to-date graphics driver, an internet connection for the first run, and about 4 GB of disk space.
 
@@ -132,7 +132,7 @@ The launcher remembers your choices. While you play, it shows **AI ready**, and 
 
 **Training Mode** in the launcher opens [TrainingMode-CommunityEdition](https://github.com/AlexanderHarrison/TrainingMode-CommunityEdition) (TM-CE): the 1P Event Match replaced by training events (the Training Lab with savestates, recording and CPU options; ledgedash, L-cancel, edgeguard and more). TM-CE patches the GameCube disc, so it runs in **Dolphin**, not in AI-Melee's game, and the AIs don't play in it. AI-Melee includes neither:
 - **Dolphin:** install [Dolphin](https://dolphin-emu.org) or [Slippi Launcher](https://slippi.gg). The launcher finds `dolphin-emu`, its flatpak, Dolphin in Program Files or Slippi Launcher's Dolphin, else asks you to pick it.
-- **TM-CE:** the first press offers TM-CE's download page. Pick the downloaded patch (`.xdelta`) and AI-Melee applies it to your disc (needs `xdelta3`: `sudo pacman -S xdelta3`), saving `<patch name>.iso` beside the patch. On Windows, patch as TM-CE's release says and pick the patched `.iso`. The disc must be a plain `.iso` (convert a `.rvz` in Dolphin).
+- **TM-CE:** a TM-CE `.iso` in the same folder as your Melee disc is found by itself. Otherwise the first press offers TM-CE's download page. Pick the downloaded patch (`.xdelta`) and AI-Melee applies it to your disc (needs `xdelta3`: `sudo pacman -S xdelta3`), saving `<patch name>.iso` beside the patch. On Windows, patch as TM-CE's release says and pick the patched `.iso`. The disc must be a plain `.iso` (convert a `.rvz` in Dolphin).
 
 Both are remembered; later presses start TM-CE straight away, and closing Dolphin brings the launcher back. **Change...** next to "Training Mode (TM-CE)" picks another version or Dolphin. Terminal: `python3 tools/agent/tmce.py --help`.
 
@@ -172,7 +172,7 @@ The newer Phillip also plays Project+, the Brawl mod, offline, in the Dolphin th
 2. In AI-Melee's launcher, choose **Project+** and the AI's fighter: Captain Falcon, Falco, Fox, Jigglypuff, Luigi, Marth, Peach, Pikachu, Samus, Sheik, Yoshi or **Random**. Then press **Play**.
 3. When it says **AI ready**, pick your character on P1 and a stage. The AI takes P2, and P1 uses the controls you set in Brawl Online's Dolphin. After a match, Start on the results screen goes back to the character select. To change the AI's fighter there, press A on its token, then on another of its fighters.
 
-It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py` trains it on your own Project+ replays; with `--falco` after that, it trains the Falco that plays when Gomihyu is ticked.
+It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py` trains it on your own Project+ replays; with `--falco` after that, it trains the Falco that plays when Gomihyu is ticked. Until then the launcher greys Gomihyu out in Project+: she has no network for it, and the newer Phillip plays. While you play, the launcher's status says which of the two is on P2.
 
 ## Troubleshooting
 

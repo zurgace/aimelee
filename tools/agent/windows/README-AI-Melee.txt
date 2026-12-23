@@ -22,7 +22,8 @@ Double-click "AI-Melee.exe": the AI-Melee launcher opens. (The game itself
 is in the "game" folder; starting game\melee.exe directly gives the plain game
 without the AI.) Its "Add desktop
 shortcut" button puts AI-Melee on your desktop and in the Start menu.
-Choose your disc with "Change...", pick your options and press Play.
+Choose your disc with "Change..." (if you use Slippi Launcher, its disc is
+already chosen), pick your options and press Play.
 ("Play AI-Melee.bat" still works too, with the log in a console window.)
 
 - The first time, choose your disc; the choice is remembered. Then a
