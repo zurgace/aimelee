@@ -70,10 +70,10 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   with the zip's own Python (`bundle_python.sh`): its Tk window, slippi-env without Git, the
   medium-v2 probe, the live loops, a few training steps, then all the agent tests.
 - `ai-melee-windows.yml` ("AI-Melee release"): dispatch with `release_tag` (e.g.
-  `ai-melee-v0.12`) to build and publish the Windows zip and the Linux tarball that `install.sh`
+  `ai-melee-v0.13`) to build and publish the Windows zip and the Linux tarball that `install.sh`
   (the `curl | sh` line) downloads from the newest release, once the Windows check above passes too
   (it runs as part of the release). Both carry their own Python
-  (`bundle_python.sh`). The release text is `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.11 are
+  (`bundle_python.sh`). The release text is `tools/agent/RELEASE_NOTES.md`. v0.3 to v0.12 are
   published. Keep other releases (`models`) from being marked Latest.
 
 ## Where we left off (2026-12-22)
@@ -113,7 +113,7 @@ ruff check --select F,E9 --exclude slippi-env,weights,gomi tools/agent
   - **The Controller window on a real PhobGCC:** calibrate with it open. Does the line under the
     sticks match each step, and do X and Y turn the notch the way it says? On Windows too (does
     the adapter need Zadig?).
-  - **v0.11 on real machines:** a match from the Windows zip on a real Windows PC, and from the
+  - **v0.12 on real machines:** a match from the Windows zip on a real Windows PC, and from the
     Linux line on a machine that never had AI-Melee (first-run setup, Phillip download, AI ready).
   - **The freeze fix:** play past the end of the pipeline warm-up (about 2 minutes) and confirm
     the game keeps running. "Pruned N stale Dawn cache entries" in the log means the prune finished.

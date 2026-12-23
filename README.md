@@ -193,7 +193,7 @@ It was trained on Melee, so it doesn't see items or projectiles, and it takes so
 
 ## For the maintainer: publishing the Windows download
 
-1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.12`). Pushing an `ai-melee-v...` tag does the same.
+1. On GitHub, open **Actions** → **AI-Melee release** → **Run workflow**, and enter a `release_tag` one past the newest on the Releases page (e.g. `ai-melee-v0.13`). Pushing an `ai-melee-v...` tag does the same.
 2. About 12 minutes later, if the Windows check passed too, the release appears with `AI-Melee-Windows-x86_64.zip`, `AI-Melee-Linux-x86_64.tar.gz` (what `install.sh` downloads from the newest release) and the text of `tools/agent/RELEASE_NOTES.md`. Re-running with the same tag replaces them. Mark other releases (like `models`) as not latest, or `install.sh` and the Windows download link look for the files there. If you share the zip on Google Drive too, upload the new one.
 
 Fallback on your own PC (builds the same zip in an Ubuntu container; needs podman): `tools/agent/build_windows_zip.sh` writes `dist/AI-Melee-Windows-x86_64.zip`, which you attach to a new release by hand. melee-pc's own Build workflow only runs when started by hand.
