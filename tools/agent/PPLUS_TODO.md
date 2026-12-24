@@ -13,7 +13,8 @@ Open P+ items. The details are in [PPLUS.md](PPLUS.md): sections 3 (slippi-ai pl
       (it does both), then real play. If a match still can't go on, `ai-melee.log` says where it stopped.
 - [ ] **The full training runs** (slippi-env, `tools/agent`, hours each, at nice 19):
       `pplus_train.py` (the P+ base, `gomi/pplus/model`), then `pplus_train.py --falco` (Gomi's
-      Falco for P+, `gomi/falco-pplus/model`).
+      Falco for P+, `gomi/falco-pplus/model`). The launcher's **Train on my replays**, with Project+
+      chosen, runs both.
   - Run them on today's `main`: the training data changed on 2026-12-14. Shield, jumps and
     intangibility now follow P+'s live rules, and Meta Knight and Pit have 4 jumps.
 

@@ -86,10 +86,10 @@ def paths(gomi_dir, name="falco"):
             "progress": train / "progress.json", "tried": train / "tried.json"}
 
 
-def read_progress(gomi_dir):
+def read_progress(gomi_dir, name="falco"):
     """Where a paused (or interrupted) run is, for the launcher: {"step", "steps", "seconds_per_step",
     "paused"}, or None when there's nothing to pick up."""
-    p = paths(gomi_dir)
+    p = paths(gomi_dir, name)
     try:
         progress = json.loads(p["progress"].read_text())
     except (OSError, ValueError):

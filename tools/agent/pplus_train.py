@@ -17,6 +17,8 @@ one), so a game played during a long run stays smooth.
 
     slippi-env/bin/python pplus_train.py                      # the P+ base, from ~/"Brawl Online"
     slippi-env/bin/python pplus_train.py --falco              # then Gomi's Falco for P+
+
+The launcher's "Train on my replays" button, with Project+ chosen, runs both in that order.
 """
 
 import argparse
@@ -58,25 +60,27 @@ def character_names():
     return ",".join(sorted(melee.Character(c).name.lower() for c in pplus_tables.MEDIUM_V2))
 
 
-def run(replays, gomi_dir, falco=False, base=None, minutes=None):
+def run(replays, gomi_dir, falco=False, base=None, minutes=None, falco_next=False):
     """Build the replays not built before, then train the P+ base, or with falco Gomi's Falco for P+.
-    Returns False when there was nothing to learn from."""
+    falco_next: the base is only wanted for her Falco. Returns False when there was nothing to learn from."""
     data = gt.paths(gomi_dir, "pplus")
     data["train"].mkdir(parents=True, exist_ok=True)
     rows = pplus_dataset.build(replays, data["parsed"], data["rows"], log=gt.log)
     for line in pplus_dataset.summary(rows):
         gt.log(line)
+    owner = gt.owner_of(rows)
+    hers = [r for r in rows.values() if gt.falco_game(r, owner) is None]
+    if (falco or falco_next) and not hers:      # said before the hours of training the base, not after
+        gt.log("no P+ Falco games of yours in these replays, and her P+ Falco learns from those: play some "
+               "as Falco in Brawl Online, then train again")
+        return False
     if falco:
         p = gt.paths(gomi_dir, "falco-pplus")
         p.update(parsed=data["parsed"], rows=data["rows"])
         p["train"].mkdir(parents=True, exist_ok=True)
         base = Path(base) if base else data["model"] if data["model"].is_file() else MEDIUM_V2
-        owner = gt.owner_of(rows)
-        games = [r for r in rows.values() if gt.falco_game(r, owner) is None]
-        gt.log(f"{len(games)} P+ Falco games of the player in the most replays")
-        if not games:
-            return False
-        gt.train(p, rows, owner, base, minutes, games=games, who="her P+ Falco", what="your P+ Falco games")
+        gt.log(f"{len(hers)} P+ Falco games of the player in the most replays")
+        gt.train(p, rows, owner, base, minutes, games=hers, who="her P+ Falco", what="your P+ Falco games")
         return True
     games = [r for r in rows.values() if base_game(r)]
     if not games:
@@ -95,13 +99,15 @@ def main():
                     help="a folder of .brep replays, searched recursively (default: ~/Brawl Online)")
     ap.add_argument("--gomi-dir", default=os.environ.get("GOMI_DIR") or str(HERE / "gomi"))
     ap.add_argument("--falco", action="store_true", help="Gomi's Falco for P+, from the P+ base")
+    ap.add_argument("--falco-next", action="store_true",
+                    help="the P+ base for --falco: stop before training it if there are no Falco games of yours")
     ap.add_argument("--base", help="the slippi-ai network to start from (default: see above)")
     ap.add_argument("--minutes", type=float, help="stop after this long (the best model so far is kept)")
     args = ap.parse_args()
     if hasattr(os, "nice"):     # shortcut: no priority change on Windows; add one if it matters there
         os.nice(19 - os.nice(0))    # the lowest: a game played meanwhile comes first
     signal.signal(signal.SIGTERM, lambda *_: gt.PAUSE.set())
-    if not run(args.replays, args.gomi_dir, args.falco, args.base, args.minutes):
+    if not run(args.replays, args.gomi_dir, args.falco, args.base, args.minutes, args.falco_next):
         sys.exit(2)
     os._exit(0)      # slippi-ai's data workers can hold the process open
 

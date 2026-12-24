@@ -618,7 +618,9 @@ Done 2026-12-11, on main, so live play and the training data agree.
 
   The launcher's Gomi checkbox works for Project+ once `gomi/falco-pplus/model` exists, and fixes the
   fighter to Falco; before that it is greyed out and says why (since 2026-12-23), and the status lines
-  name Gomihyu or the newer Phillip, whichever plays. The
+  name Gomihyu or the newer Phillip, whichever plays. **Train on my replays**, with Project+ chosen,
+  runs both trainings (`--falco-next`, then `--falco`) with the Melee button's pause and resume; the
+  base only until it is done once, and not at all without Falco games of the player's. The
   launcher's window tests need `xvfb-run`, which this machine lacks, so they were skipped here.
 
 

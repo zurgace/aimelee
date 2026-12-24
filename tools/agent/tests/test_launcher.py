@@ -26,10 +26,11 @@ class OptionsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             disc = Path(tmp) / "GALE01.iso"
             disc.write_bytes(b"")
-            opts = launcher.load_options({}, environ={"MELEE_DISC": str(disc)})
+            with mock.patch.object(Path, "home", return_value=Path(tmp)):
+                opts = launcher.load_options({}, environ={"MELEE_DISC": str(disc)})
             self.assertEqual(opts, {"brain": "auto", "p2_pick": True, "legal_stages": True, "gomi": False,
                                     "box": False, "game": "melee", "pplus_character": "random",
-                                    "disc": str(disc), "replays": None})
+                                    "disc": str(disc), "replays": None, "pplus_replays": None})
             self.assertEqual(launcher.play_args(opts), ["--iso", str(disc), "--brain", "auto",
                                                         "--p2-pick", "on", "--random-stages", "legal",
                                                         "--box-controller", "off"])
@@ -51,6 +52,16 @@ class OptionsTest(unittest.TestCase):
             self.assertEqual(settings["gomi_replays"], str(Path(tmp).resolve()), "the key play.py reads")
             self.assertEqual(launcher.load_options(settings, environ={})["replays"], str(Path(tmp).resolve()))
         self.assertIsNone(launcher.load_options(settings, environ={})["replays"], "gone: forgotten")
+
+    def test_project_plus_replays_are_found_or_remembered(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(Path, "home", return_value=Path(tmp)):
+            theirs, other = Path(tmp) / "Brawl Online", Path(tmp) / "other"
+            theirs.mkdir()
+            other.mkdir()
+            opts = launcher.load_options({}, environ={})
+            self.assertEqual(opts["pplus_replays"], str(theirs), "where Brawl Online keeps them")
+            settings = launcher.store_options({}, dict(opts, pplus_replays=str(other)))
+            self.assertEqual(launcher.load_options(settings, environ={})["pplus_replays"], str(other.resolve()))
 
     def test_gomi_option(self):
         opts = launcher.load_options({"launcher": {"gomi": True}}, environ={})
@@ -221,6 +232,44 @@ class TrainedTest(unittest.TestCase):
             self.assertEqual(launcher.train_button_text(tmp), "Resume training")
             (train / "latest.pkl").unlink()
             self.assertEqual(launcher.train_button_text(tmp), "Train on my replays", "nothing to pick up")
+
+    def test_project_plus_in_two_parts(self):
+        """The P+ base, then her Falco; a run picks up in the part it was paused in, and the base's hours
+        aren't spent again once it's done."""
+        with tempfile.TemporaryDirectory() as tmp:
+            def put(name, **files):
+                for f, value in files.items():
+                    path = Path(tmp) / name / {"info": "model.json"}.get(f, f"train/{f}.json")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(value))
+                (Path(tmp) / name / "train").mkdir(exist_ok=True)
+                (Path(tmp) / name / "train" / "latest.pkl").write_bytes(b"x")
+
+            def parts():
+                return [(name, cmd[-1]) for name, _, cmd in launcher.pplus_train_parts("/py", "/brep", tmp)]
+            both = [("pplus", "--falco-next"), ("falco-pplus", "--falco")]
+            self.assertEqual(parts(), both)
+            self.assertEqual(launcher.pplus_train_parts("/py", "/brep", tmp)[0][2],
+                             ["/py", "-u", str(AGENT / "pplus_train.py"), "--replays", "/brep", "--gomi-dir", tmp,
+                              "--falco-next"])
+            self.assertIn("she can't play Project+", launcher.trained_text(tmp, pplus=True))
+            self.assertEqual(launcher.train_button_text(tmp, pplus=True), "Train on my replays")
+            put("pplus", progress={"step": 635, "steps": 4130, "seconds_per_step": 6.663}, info={"done": False})
+            self.assertEqual(launcher.trained_text(tmp, pplus=True), "part 1 of 2 paused at 15% (step 635/4130), "
+                             "about 6 h 28 min left: Resume training picks up there")
+            self.assertEqual(launcher.train_button_text(tmp, pplus=True), "Resume training")
+            self.assertEqual(launcher.train_button_text(tmp), "Train on my replays", "Melee's is its own")
+            self.assertEqual(parts(), both)
+            (Path(tmp) / "pplus" / "train" / "progress.json").unlink()
+            put("pplus", info={"done": True})
+            self.assertEqual(parts(), both[1:])
+            put("falco-pplus", progress={"step": 1, "steps": 2, "seconds_per_step": 60})
+            self.assertIn("part 2 of 2 paused at 50%", launcher.trained_text(tmp, pplus=True))
+            (Path(tmp) / "falco-pplus" / "train" / "progress.json").unlink()
+            put("falco-pplus", info={"name": "Uni", "games": 58, "loss": 0.5, "base_loss": 1.0, "done": True})
+            self.assertEqual(launcher.trained_text(tmp, pplus=True), "plays like Uni (58 games, 50% closer)")
+        self.assertEqual(launcher.training_text((635, 4130, 388), "x", 5, 1, part="part 1 of 2"),
+                         "Training, part 1 of 2: 15% (step 635/4130), about 6 h 28 min left, running 0:05")
 
     def test_hours(self):
         self.assertEqual(launcher.duration(45.4), "45 min")
@@ -543,6 +592,73 @@ FAKE_TRAIN = textwrap.dedent("""
 """)
 
 
+PPLUS_TRAIN_RUN = textwrap.dedent("""
+    import os, sys
+    from pathlib import Path
+    sys.path.insert(0, sys.argv[1])
+    tmp, mode = Path(sys.argv[2]), sys.argv[3]
+    os.environ.update(GOMI_DIR=str(tmp / "gomi"), FAKE_MODE=mode)
+    import play, launcher
+    play.SETTINGS = tmp / "settings.json"
+    play.ensure_slippi_env = lambda: sys.executable
+    play.ensure_slippi_model = lambda explicit: tmp / "medium-v2"
+    launcher.PPLUS_TRAIN = tmp / "fake_pplus_train.py"
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext, ttk
+    messagebox.showinfo = lambda title, text, parent=None: print("INFO", text, flush=True)
+    l = launcher.Launcher(tk, ttk, filedialog, messagebox, scrolledtext)
+    def gomi():
+        return "gomi off" if l.gomi_button.instate(["disabled"]) else "gomi on"
+    print("START", l.trained_head.cget("text"), "|", l.train_button.cget("text"), "|", gomi(), flush=True)
+    show, heard, over = l.show_training, l.heard_from_training, l.training_over
+    def watch():
+        show()
+        print("LABEL", l.trained_label.cget("text"), flush=True)
+        print("TITLE", l.root.title(), flush=True)
+    l.show_training = watch
+    def hear(line):
+        print(line, flush=True)
+        heard(line)
+        if mode == "pause" and "step 50/100" in line:
+            l.train()                        # pressed again: Pause training
+    l.heard_from_training = hear
+    def done(text, paused=False):
+        over(text, paused)
+        print("OVER", paused, text, "|", l.train_button.cget("text"), "|", l.trained_label.cget("text"), "|", gomi(),
+              flush=True)
+        l.root.after(100, l.root.destroy)
+    l.training_over = done
+    l.root.after(200, l.train)
+    l.root.after(20000, l.root.destroy)
+    l.root.mainloop()
+""")
+
+FAKE_PPLUS_TRAIN = textwrap.dedent("""
+    import json, os, sys, time
+    from pathlib import Path
+    say = lambda s: print(s, flush=True)
+    say("ARGS " + sys.argv[-1])
+    mode, falco = os.environ["FAKE_MODE"], sys.argv[-1] == "--falco"
+    out = Path(sys.argv[sys.argv.index("--gomi-dir") + 1]) / ("falco-pplus" if falco else "pplus")
+    (out / "train").mkdir(parents=True, exist_ok=True)
+    if mode == "nofalco":
+        say("gomi-train: no P+ Falco games of yours in these replays")
+        sys.exit(2)
+    say("gomi-train: step 50/100 (50%), about 6 min to go")
+    for _ in range(100 if mode == "pause" else 3):
+        if (out / "train" / "pause").exists():
+            (out / "train" / "latest.pkl").write_bytes(b"x")
+            (out / "train" / "progress.json").write_text(json.dumps({"step": 51, "steps": 100, "seconds_per_step": 7}))
+            say("gomi-train: paused at step 51/100 (51%); train again to pick up from here")
+            sys.exit(0)
+        time.sleep(0.1)
+    (out / "model").write_bytes(b"x")
+    (out / "model.json").write_text(json.dumps(
+        {"name": "Uni", "games": 58, "loss": 0.5, "base_loss": 0.7, "done": True}))
+    say(f"gomi-train: {'her P+ Falco' if falco else 'the P+ base'} learned from your games: 0.70 -> 0.50")
+""")
+
+
 @unittest.skipIf(importlib.util.find_spec("tkinter") is None or not shutil.which("xvfb-run"),
                  "needs tkinter and xvfb-run")
 class WindowTest(unittest.TestCase):
@@ -581,6 +697,39 @@ class WindowTest(unittest.TestCase):
     def test_a_pause_as_the_trainer_starts_is_kept(self):
         r = self.train("early")
         self.assertIn("OVER True paused at step 101/300", r.stdout, r.stderr[-2000:])
+
+    def pplus_train(self, mode):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "fake_pplus_train.py").write_text(FAKE_PPLUS_TRAIN)
+            (Path(tmp) / "settings.json").write_text(json.dumps(
+                {"launcher": {"game": "pplus", "gomi": True}, "pplus_replays": tmp}))
+            r = subprocess.run(["xvfb-run", "-a", sys.executable, "-c", PPLUS_TRAIN_RUN, str(AGENT), tmp, mode],
+                               capture_output=True, text=True, timeout=60)
+            return r
+
+    def test_project_plus_training_from_start_to_gomi_playing(self):
+        """One press trains both parts, and then her checkbox can be used: no terminal anywhere."""
+        r = self.pplus_train("run")
+        self.assertIn("START Her P+ Falco: | Train on my replays | gomi off", r.stdout, r.stderr[-2000:])
+        self.assertIn("ARGS --falco-next", r.stdout)
+        self.assertIn("LABEL Training, part 1 of 2: 50% (step 50/100), about 6 min left", r.stdout)
+        self.assertIn("TITLE AI-Melee: training Gomi's P+ Falco 50%", r.stdout)
+        self.assertIn("LABEL Training, part 2 of 2: her Falco, from your Falco games, running", r.stdout)
+        self.assertIn("ARGS --falco\n", r.stdout)
+        self.assertIn("OVER False her P+ Falco learned from your games: 0.70 -> 0.50 | Train on my replays | "
+                      "plays like Uni (58 games, 29% closer) | gomi on", r.stdout)
+        self.assertIn("INFO Gomi's P+ Falco: her P+ Falco learned", r.stdout)
+
+    def test_project_plus_training_paused(self):
+        r = self.pplus_train("pause")
+        self.assertIn("OVER True paused at step 51/100 (51%); train again to pick up from here | Resume training | "
+                      "part 1 of 2 paused at 51%", r.stdout, r.stderr[-2000:])
+        self.assertNotIn("ARGS --falco\n", r.stdout, "the second part doesn't start")
+
+    def test_project_plus_training_without_falco_games(self):
+        r = self.pplus_train("nofalco")
+        self.assertIn("OVER False no P+ Falco games of yours", r.stdout, r.stderr[-2000:])
+        self.assertNotIn("ARGS --falco\n", r.stdout, "the second part doesn't start")
 
     def test_play_shows_status_then_returns_to_options(self):
         with tempfile.TemporaryDirectory() as tmp:

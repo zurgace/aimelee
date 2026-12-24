@@ -172,7 +172,15 @@ The newer Phillip also plays Project+, the Brawl mod, offline, in the Dolphin th
 2. In AI-Melee's launcher, choose **Project+** and the AI's fighter: Captain Falcon, Falco, Fox, Jigglypuff, Luigi, Marth, Peach, Pikachu, Samus, Sheik, Yoshi or **Random**. Then press **Play**.
 3. When it says **AI ready**, pick your character on P1 and a stage. The AI takes P2, and P1 uses the controls you set in Brawl Online's Dolphin. After a match, Start on the results screen goes back to the character select. To change the AI's fighter there, press A on its token, then on another of its fighters.
 
-It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py` trains it on your own Project+ replays; with `--falco` after that, it trains the Falco that plays when Gomihyu is ticked. Until then the launcher greys Gomihyu out in Project+: she has no network for it, and the newer Phillip plays. While you play, the launcher's status says which of the two is on P2.
+It was trained on Melee, so it doesn't see items or projectiles, and it takes some casual stages for Battlefield. Terminal: `python3 tools/agent/play.py --game pplus --character fox` (`--help` for the rest). While you play, the launcher's status says who is on P2.
+
+**Gomihyu in Project+** plays Falco like you do, so she needs training on your own Project+ replays first; until then her checkbox is greyed out and the newer Phillip plays.
+
+1. Choose **Project+** in the launcher. Your replays are found if they are in `~/Brawl Online`; otherwise pick the folder with **Change...**. Some of them must be your own Falco games.
+2. Press **Train on my replays**. It runs on your CPU in two parts: Project+ itself (hours, once; Phillip plays better there too), then her Falco. **Pause training** / **Resume training** pick up where it stopped, even after a restart.
+3. When it's done, tick **Gomihyu takes over P2** and press **Play**.
+
+After more games, press **Train on my replays** again: only her Falco trains on the new ones. Terminal: `tools/agent/slippi-env/bin/python tools/agent/pplus_train.py`, then the same with `--falco`.
 
 ## Troubleshooting
 

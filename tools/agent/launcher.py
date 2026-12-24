@@ -53,6 +53,7 @@ import play  # noqa: E402  (no numpy needed at import)
 import tmce  # noqa: E402
 
 TMCE = HERE / "tmce.py"
+PPLUS_TRAIN = HERE / "pplus_train.py"
 
 BRAINS = [
     ("auto", "Best available (newer Phillip, 2017 agents for the rest)"),
@@ -82,6 +83,8 @@ def load_options(settings, environ=os.environ, windows=WINDOWS):
     opts["disc"] = next((d for d in discs if d and Path(d).is_file()), None)
     replays = settings.get("gomi_replays")
     opts["replays"] = replays if replays and Path(replays).exists() else None
+    pplus = (settings.get("pplus_replays"), Path.home() / "Brawl Online")    # where Brawl Online keeps them
+    opts["pplus_replays"] = next((str(d) for d in pplus if d and Path(d).is_dir()), None)
     return opts
 
 
@@ -91,6 +94,8 @@ def store_options(settings, opts):
         settings["disc"] = str(Path(opts["disc"]).resolve())
     if opts.get("replays"):
         settings["gomi_replays"] = str(Path(opts["replays"]).resolve())
+    if opts.get("pplus_replays"):
+        settings["pplus_replays"] = str(Path(opts["pplus_replays"]).resolve())
     return settings
 
 
@@ -115,7 +120,7 @@ def gomi_text(pplus, can_play):
         return "Gomihyu takes over P2, as Mario, Fox or Falco (needs Ollama with gemma4:e4b)"
     if can_play:
         return "Gomihyu takes over P2, as Falco (her network trained on your P+ replays)"
-    return "Gomihyu can't play Project+ yet: her P+ Falco isn't trained. The newer Phillip plays"
+    return "Gomihyu can't play Project+ until you train her P+ Falco below. The newer Phillip plays"
 
 
 _STAMP = re.compile(r"^\[\s*[\d.]+\]\s*")  # the game's own log lines carry a timestamp
@@ -243,31 +248,47 @@ def duration(minutes):
     return f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
 
 
-def paused_training(gomi):
-    """gomi_train.py's saved progress when a run can be picked up (paused, or cut off), else None."""
+def paused_training(gomi, pplus=False):
+    """gomi_train.py's saved progress when a run can be picked up (paused, or cut off), else None. For
+    Project+ (pplus_train.py), its two parts': her Falco's, else the P+ base's; "part" says which."""
     import gomi_train
 
-    return gomi_train.read_progress(gomi)
+    if not pplus:
+        return gomi_train.read_progress(gomi)
+    for part, name in ((2, "falco-pplus"), (1, "pplus")):
+        progress = gomi_train.read_progress(gomi, name)
+        if progress:
+            return dict(progress, part=part)
+    return None
 
 
-def train_button_text(gomi):
-    return "Resume training" if paused_training(gomi) else "Train on my replays"
+def train_button_text(gomi, pplus=False):
+    return "Resume training" if paused_training(gomi, pplus) else "Train on my replays"
 
 
-def trained_text(gomi):
-    """The launcher's line on her Falco trained on the user's replays (gomi_train.py)."""
+def model_info(gomi, name):
+    """A trained network's model.json (whose, how many games, the error before and now), {} without one."""
     import json
 
-    progress = paused_training(gomi)
+    try:
+        return json.loads((Path(gomi) / name / "model.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def trained_text(gomi, pplus=False):
+    """The launcher's line on her Falco trained on the user's replays (gomi_train.py, pplus_train.py)."""
+    progress = paused_training(gomi, pplus)
     if progress:
         step, steps = progress["step"], progress["steps"]
         left = (steps - step) * progress.get("seconds_per_step", 0) / 60
-        return (f"paused at {step / steps:.0%} (step {step}/{steps}), about {duration(left)} left: "
+        part = f"part {progress['part']} of 2 " if pplus else ""
+        return (f"{part}paused at {step / steps:.0%} (step {step}/{steps}), about {duration(left)} left: "
                 "Resume training picks up there")
-    try:
-        info = json.loads((Path(gomi) / "falco" / "model.json").read_text())
-    except (OSError, ValueError):
-        return "not trained yet: she plays Falco on her own rules"
+    info = model_info(gomi, "falco-pplus" if pplus else "falco")
+    if not info:
+        return ("not trained yet, so she can't play Project+ (it takes hours, and you can pause it)" if pplus
+                else "not trained yet: she plays Falco on her own rules")
     who = info.get("name") or info.get("player") or "you"
     text = f"plays like {who} ({info.get('games', '?')} games"
     if info.get("base_loss") and info.get("loss") is not None:
@@ -296,17 +317,19 @@ def clock(seconds):
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def training_text(progress, last, running_s, quiet_s, pausing=False):
+def training_text(progress, last, running_s, quiet_s, pausing=False, part=None):
     """The live line while she trains: how far, how long it has run, and whether it has gone quiet.
-    `progress`: train_progress's latest, or None; `last`: the trainer's latest message."""
+    `progress`: train_progress's latest, or None; `last`: the trainer's latest message; `part`: "part 1
+    of 2" in Project+."""
     if pausing:
         where = f" at {progress[0] / progress[1]:.0%}" if progress else ""
         return f"Pausing{where}: saving where it is, running {clock(running_s)}"
+    text = f"Training, {part}: " if part else "Training: "
     if progress is not None:
         step, steps, left = progress
-        text = f"Training: {step / steps:.0%} (step {step}/{steps}), about {duration(left)} left"
+        text += f"{step / steps:.0%} (step {step}/{steps}), about {duration(left)} left"
     else:
-        text = f"Training: {last}"
+        text += last
     text += f", running {clock(running_s)}"
     if quiet_s > TRAIN_QUIET_S:
         text += f" (no word from it for {int(quiet_s // 60)} min)"
@@ -315,6 +338,18 @@ def training_text(progress, last, running_s, quiet_s, pausing=False):
 
 def train_command(python, replays, gomi):
     return [str(python), "-u", str(HERE / "gomi_train.py"), "--replays", str(replays), "--gomi-dir", str(gomi)]
+
+
+def pplus_train_parts(python, replays, gomi):
+    """Her P+ Falco's training: (folder in gomi/, what it says, command) for the P+ base, then her Falco.
+    shortcut: the base is trained once, then only her Falco learns new games; run pplus_train.py by hand
+    to teach the base many more."""
+    cmd = [str(python), "-u", str(PPLUS_TRAIN), "--replays", str(replays), "--gomi-dir", str(gomi)]
+    falco = ("falco-pplus", "part 2 of 2: her Falco, from your Falco games", cmd + ["--falco"])
+    paused = paused_training(gomi, pplus=True)
+    if paused["part"] == 2 if paused else model_info(gomi, "pplus").get("done"):
+        return [falco]
+    return [("pplus", "part 1 of 2: Project+ itself, from everyone in your replays", cmd + ["--falco-next"]), falco]
 
 
 def failure_text(lines):
@@ -631,20 +666,21 @@ class Launcher:
         self.gomi_button.pack(anchor="w", pady=(6, 0))
         replays = ttk.Frame(ai)
         replays.pack(fill="x", pady=(4, 0))
-        ttk.Label(replays, text="Her Falco learns from replays:").pack(side="left")
+        self.replays_head = ttk.Label(replays)
+        self.replays_head.pack(side="left")
         self.replays_label = ttk.Label(replays, text="")
         self.replays_label.pack(side="left", padx=6)
-        ttk.Button(replays, text="Teach Gomi from replays...", command=self.choose_replays).pack(side="right")
-        self.show_replays()
+        self.replays_button = ttk.Button(replays, command=self.choose_replays)
+        self.replays_button.pack(side="right")
         trained = self.trained_row = ttk.Frame(ai)
         trained.pack(fill="x", pady=(4, 0))
-        ttk.Label(trained, text="Her Falco:").pack(side="left")
-        self.trained_label = ttk.Label(trained, text=trained_text(gomi_dir()), wraplength=330, justify="left")
+        self.trained_head = ttk.Label(trained)
+        self.trained_head.pack(side="left")
+        self.trained_label = ttk.Label(trained, wraplength=330, justify="left")
         self.trained_label.pack(side="left", padx=6)
-        self.train_button = ttk.Button(trained, text=train_button_text(gomi_dir()), command=self.train)
+        self.train_button = ttk.Button(trained, command=self.train)
         self.train_button.pack(side="right")
         self.train_bar = ttk.Progressbar(ai, mode="indeterminate", maximum=100)   # shown while she trains
-        self.gomi_changed()
         game = ttk.LabelFrame(self.options, text="Melee", padding=8)
         game.pack(fill="x", pady=(8, 0))
         self.p2_pick = tk.BooleanVar(value=self.opts["p2_pick"])
@@ -716,8 +752,10 @@ class Launcher:
 
     def game_changed(self):
         """Project+ is the newer Phillip's, or Gomi's P+ Falco network once trained, on Brawl Online's
-        disc: Melee's other choices don't apply."""
+        disc: Melee's other choices don't apply. Her replays and training are the chosen game's too."""
         self.gomi_changed()
+        self.show_replays()
+        self.show_trained()
 
     def offer_tidy_up(self):
         """Extracted over an old folder: the old melee.exe at the top starts the game without
@@ -855,20 +893,36 @@ class Launcher:
         self.play(tmce_args=args)
 
     def show_replays(self):
-        self.replays_label.configure(text=Path(self.opts["replays"]).name if self.opts.get("replays")
-                                     else "(none: pick your Slippi replay folder)")
+        pplus = self.game.get() == "pplus"
+        folder = self.opts.get("pplus_replays" if pplus else "replays")
+        self.replays_head.configure(text=f"Her {'P+ ' if pplus else ''}Falco learns from replays:")
+        self.replays_label.configure(text=Path(folder).name if folder else
+                                     f"(none: pick your {'Brawl Online' if pplus else 'Slippi'} replay folder)")
+        self.replays_button.configure(text="Change..." if pplus else "Teach Gomi from replays...")
+
+    def show_trained(self):
+        """Her Falco's row, for the game chosen (while she trains, the one she trains for)."""
+        pplus = self.training["pplus"] if self.training else self.game.get() == "pplus"
+        self.trained_head.configure(text="Her P+ Falco:" if pplus else "Her Falco:")
+        if self.training is None:
+            self.train_button.configure(text=train_button_text(gomi_dir(), pplus), state="normal")
+            self.trained_label.configure(text=trained_text(gomi_dir(), pplus))
 
     def choose_replays(self):
         """Her Falco imitates every Falco player in these replays (gomi_replays.py): read them now,
-        and new ones each time she starts."""
-        start = self.opts.get("replays") or str(Path.home() / "Slippi")
-        folder = self.filedialog.askdirectory(parent=self.root, title="Your Slippi replay folder",
+        and new ones each time she starts. Project+'s are only trained on (train)."""
+        pplus = self.game.get() == "pplus"
+        key, app = ("pplus_replays", "Brawl Online") if pplus else ("replays", "Slippi")
+        start = self.opts.get(key) or str(Path.home() / app)
+        folder = self.filedialog.askdirectory(parent=self.root, title=f"Your {app} replay folder",
                                               initialdir=start if Path(start).is_dir() else str(Path.home()))
         if not folder:
             return
-        self.opts["replays"] = folder
+        self.opts[key] = folder
         self.show_replays()
         self.save()
+        if pplus:
+            return
         if not self.log_shown:
             self.toggle_log()
 
@@ -887,21 +941,24 @@ class Launcher:
         threading.Thread(target=learn, daemon=True).start()
 
     def train(self):
-        """Train her Falco on the replays' owner (gomi_train.py, in slippi-ai's environment), picking up
-        where a paused run left off; while it runs, pause it."""
+        """Train her Falco on the replays' owner (gomi_train.py, in slippi-ai's environment; for Project+
+        pplus_train.py's two parts), picking up where a paused run left off; while it runs, pause it."""
         if self.training is not None:
             self.pause_training()
             return
-        folder = self.opts.get("replays")
+        pplus = self.game.get() == "pplus"
+        folder = self.opts.get("pplus_replays" if pplus else "replays")
         if not folder:
-            self.messagebox.showinfo("AI-Melee", "First pick your Slippi replay folder (\"Teach Gomi from "
-                                     "replays...\"): her Falco trains on your games in it.", parent=self.root)
+            where = ("Brawl Online replay folder (\"Change...\")" if pplus
+                     else "Slippi replay folder (\"Teach Gomi from replays...\")")
+            self.messagebox.showinfo("AI-Melee", f"First pick your {where}: her Falco trains on your games in it.",
+                                     parent=self.root)
             return
         if not self.log_shown:
             self.toggle_log()
         self.train_button.configure(text="Pause training", state="normal")
         now = time.monotonic()
-        self.training = {"start": now, "heard": now, "progress": None, "last": "getting ready"}
+        self.training = {"start": now, "heard": now, "progress": None, "last": "getting ready", "pplus": pplus}
         self.train_stop.clear()
         self.train_bar.configure(mode="indeterminate")
         self.train_bar.pack(fill="x", pady=(4, 0), after=self.trained_row)
@@ -921,39 +978,48 @@ class Launcher:
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 python = play.ensure_slippi_env()
-                base = gomi_train.find_base(gomi_dir()) or (play.ensure_slippi_model(None) if python else None)
+                base = None if pplus else gomi_train.find_base(gomi_dir())
+                if base is None and python:
+                    base = play.ensure_slippi_model(None)
             for line in out.getvalue().splitlines():
                 say(line)
             if python is None:
                 self.lines_q.put(("trained", "Training needs the newer Phillip's environment (slippi-ai), "
                                   "which couldn't be set up: see the log."))
                 return
-            if base is None and not (gomi_dir() / "falco" / "model").is_file():
+            if base is None and not (gomi_dir() / ("falco-pplus" if pplus else "falco") / "model").is_file():
                 self.lines_q.put(("trained", "Training starts from one of slippi-ai's networks, and none could "
                                   "be downloaded: see the log."))
                 return
             if self.train_stop.is_set():
                 self.lines_q.put(("paused", "Paused before it began."))
                 return
-            gomi_train.paths(gomi_dir())["pause"].unlink(missing_ok=True)    # an old request: this run is wanted
-            lines = []
-            proc = self.trainer = subprocess.Popen(
-                train_command(python, folder, gomi_dir()), cwd=str(HERE), stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
-                errors="replace", bufsize=1, creationflags=CREATE_NO_WINDOW if WINDOWS else 0,
-                env=dict(os.environ, PYTHONIOENCODING="utf-8", TF_CPP_MIN_LOG_LEVEL="3"))
-            if self.train_stop.is_set():      # pressed while it was being started: no trainer to ask yet
-                self.ask_trainer_to_pause()
-            for line in proc.stdout:
-                line = line.rstrip("\n")
-                say(line)
-                if line.startswith("gomi-train: "):
-                    lines.append(line[len("gomi-train: "):])
-            proc.wait()
-            paused = [ln for ln in lines if ln.startswith(("paused at", "paused before", "out of time"))]
-            if paused:
-                self.lines_q.put(("paused", paused[-1]))
-                return
+            for name, part, cmd in (pplus_train_parts(python, folder, gomi_dir()) if pplus
+                                    else [("falco", None, train_command(python, folder, gomi_dir()))]):
+                self.train_pause = gomi_train.paths(gomi_dir(), name)["pause"]
+                self.train_pause.unlink(missing_ok=True)    # an old request: this run is wanted
+                if part:
+                    say(f"gomi-train: {part}")
+                lines = []
+                proc = self.trainer = subprocess.Popen(
+                    cmd, cwd=str(HERE), stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                    errors="replace", bufsize=1, creationflags=CREATE_NO_WINDOW if WINDOWS else 0,
+                    env=dict(os.environ, PYTHONIOENCODING="utf-8", TF_CPP_MIN_LOG_LEVEL="3"))
+                if self.train_stop.is_set():      # pressed while it was being started: no trainer to ask yet
+                    self.ask_trainer_to_pause()
+                for line in proc.stdout:
+                    line = line.rstrip("\n")
+                    say(line)
+                    if line.startswith("gomi-train: "):
+                        lines.append(line[len("gomi-train: "):])
+                proc.wait()
+                paused = [ln for ln in lines if ln.startswith(("paused at", "paused before", "out of time"))]
+                if paused:
+                    self.lines_q.put(("paused", paused[-1]))
+                    return
+                if proc.returncode != 0:          # nothing to learn from (2), or it broke: no next part
+                    break
             stopped = proc.returncode not in (0, 2)
             done = [ln for ln in lines if "learned from your games" in ln or "already learned" in ln
                     or "no better" in ln or "no Slippi" in ln or "no slippi-ai network" in ln]
@@ -975,10 +1041,8 @@ class Launcher:
         self.show_training()
 
     def ask_trainer_to_pause(self):
-        import gomi_train
-        pause = gomi_train.paths(gomi_dir())["pause"]
-        pause.parent.mkdir(parents=True, exist_ok=True)
-        pause.write_text("")
+        self.train_pause.parent.mkdir(parents=True, exist_ok=True)
+        self.train_pause.write_text("")
 
     def heard_from_training(self, line):
         """One of the trainer's lines: what it says now, and how far it is."""
@@ -995,6 +1059,11 @@ class Launcher:
             self.train_bar.configure(value=100 * progress[0] / progress[1])
         elif line.startswith("gomi-train: "):
             t["last"] = line[len("gomi-train: "):].rstrip(".")[:80]
+            part = re.match(r"(part \d of \d): (.+)", t["last"])
+            if part:      # Project+'s next part: its own steps from 0
+                t["part"], t["last"], t["progress"] = part.group(1), part.group(2), None
+                self.train_bar.configure(mode="indeterminate")
+                self.train_bar.start(15)
         self.show_training()
 
     def show_training(self):
@@ -1004,9 +1073,10 @@ class Launcher:
             return
         now = time.monotonic()
         self.trained_label.configure(text=training_text(t["progress"], t["last"], now - t["start"],
-                                                        now - t["heard"], t.get("pausing", False)))
+                                                        now - t["heard"], t.get("pausing", False),
+                                                        t.get("part")))
         done = f" {t['progress'][0] / t['progress'][1]:.0%}" if t["progress"] else ""
-        self.root.title(f"AI-Melee: training Gomi's Falco{done}")
+        self.root.title(f"AI-Melee: training Gomi's {'P+ ' if t['pplus'] else ''}Falco{done}")
         if t.get("tick"):
             self.root.after_cancel(t["tick"])
         t["tick"] = self.root.after(1000, self.show_training)
@@ -1015,15 +1085,15 @@ class Launcher:
         """The run ended: finished (a message says how it went), or paused (the line says where)."""
         if self.training and self.training.get("tick"):
             self.root.after_cancel(self.training["tick"])
+        her = "Gomi's P+ Falco" if self.training and self.training["pplus"] else "Gomi's Falco"
         self.training = None
         self.trainer = None
         self.train_bar.stop()
         self.train_bar.pack_forget()
         self.root.title("AI-Melee")
-        self.train_button.configure(text=train_button_text(gomi_dir()), state="normal")
-        self.trained_label.configure(text=trained_text(gomi_dir()))
+        self.game_changed()      # her row again, and her checkbox: in Project+ she can play once trained
         if not paused:
-            self.messagebox.showinfo("AI-Melee", "Gomi's Falco: " + text, parent=self.root)
+            self.messagebox.showinfo("AI-Melee", f"{her}: {text}", parent=self.root)
 
     def open_controller(self):
         """The Controller window: the sticks as Melee reads them, and a PhobGCC calibration walk-through."""

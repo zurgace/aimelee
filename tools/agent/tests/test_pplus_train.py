@@ -33,6 +33,21 @@ class PickTest(unittest.TestCase):
         self.assertEqual([r["slp_md5"] for r in games if pplus_train.base_game(r)], ["a", "b"])
         self.assertEqual(pplus_train.playable_sides(games[:2]), {("a", 0), ("b", 1)})
 
+    def test_no_falco_games_is_said_before_the_base_trains(self):
+        """The launcher's first part is hours long, and only for her Falco."""
+        def rows(char):
+            owner = {"character": char, "damage_taken": 80.0, "netplay": {"code": "OWNR#1"}}
+            return {"a": dict(row("a", (True, True)), valid=True, players=[owner, dict(owner, netplay={})])}
+        for char, trained in ((1, False), (gt.FALCO, True)):
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out, \
+                    mock.patch.object(pplus_dataset, "build", return_value=rows(char)), \
+                    mock.patch.object(pplus_dataset, "summary", return_value=[]), \
+                    mock.patch.object(pplus_train, "character_names", return_value="falco"), \
+                    mock.patch.object(gt, "train") as train:
+                self.assertEqual(pplus_train.run(tmp, tmp, falco_next=True), trained)
+                self.assertEqual(train.called, trained)
+                self.assertEqual("no P+ Falco games of yours" in out.getvalue(), not trained)
+
 
 @unittest.skipUnless(os.environ.get("SLIPPI_BASE_MODEL") and importlib.util.find_spec("slippi_ai"),
                      "needs slippi-ai's environment and SLIPPI_BASE_MODEL (a slippi-ai network, e.g. medium-v2)")
